@@ -1,4 +1,4 @@
-Schematic-confirmed, not yet confirmed on the physical board (revision, mic presence, Wi-Fi module marking).
+Schematic-confirmed; user confirms silkscreen revision HW V1.1 (matching schematic HW1.1) and physical presence of the onboard microphone, LED matrix, LCD, and Wi-Fi module. Wi-Fi module model remains unconfirmed.
 
 # RT-Spark (Spark-1) Hardware Facts
 
@@ -37,7 +37,7 @@ Source: `SCH_Spark-1_V1_0.pdf` (KiCad, **HW1.1**, dated 2023-06-10). Keep that P
 | ICM-20608-G | 6-axis at 0x68 (AD0 grounded), CS tied to 3V3 so I2C mode. Interrupt = ICM_INT (PG12, OK (schematic)). |
 
 ## 5. Microphone (important)
-The schematic shows an **onboard electret microphone** (M1, B4012AP422-003) wired to an **ES8388 audio codec** (U11). The assignment text says there is no onboard mic, so this must be checked on the physical board (small round component near the codec/3.5 mm jack).
+The schematic shows an **onboard electret microphone** (M1, B4012AP422-003) wired to an **ES8388 audio codec** (U11). Mic present (physically confirmed); codec init and I2S3ext capture not yet tested.
 - Mic goes to ES8388 LINPUT1/RINPUT1 (MIC_P / MIC_N, biased with 2k resistors).
 - Codec control: I2C2 @ 0x10 (CSB tied to GND). Register init is required before any audio flows.
 - Codec audio: I2S3 (full duplex using I2S3ext):
@@ -53,7 +53,7 @@ The schematic shows an **onboard electret microphone** (M1, B4012AP422-003) wire
 - Recording requires the **I2S3ext** receive path (HAL: I2S + `HAL_I2SEx_TransmitReceive_DMA`, or equivalent configuration). MCLK must be 256 x Fs.
 - 3.5 mm output jack CN3 is also on the codec (not needed).
 
-## 6. Wi-Fi: RW007 over SPI (NOT SDIO, NOT a UART AT module)
+## 6. Wi-Fi: assumed RW007 over SPI (not SDIO or a UART AT module)
 | Signal | Pin | Status |
 |---|---|---|
 | SPI2_SCK | PB13 | OK |
@@ -63,6 +63,7 @@ The schematic shows an **onboard electret microphone** (M1, B4012AP422-003) wire
 | WIFI_INT (INT/BUSY) | PG11 | OK (schematic) |
 | WIFI_RST | PG15 | OK (schematic) |
 
+- The Wi-Fi module is physically present; assumed RW007 per schematic; to be confirmed by the Wi-Fi proof of concept. The visible label codes are not a confirmed model number.
 - The RW007 shares SPI2 with the W25Q128 flash (flash CS0 = PB12). **Use one mutex for the SPI2 bus.**
 - RW007 uses a vendor SPI transport protocol and expects a host TCP/IP stack (lwIP). The RT-Thread `rw007` driver may be read as a reference only, with attribution, and must be ported to HAL + FreeRTOS. Confirm the firmware version on the module and what transport it speaks.
 
@@ -75,6 +76,7 @@ The schematic shows an **onboard electret microphone** (M1, B4012AP422-003) wire
 Good candidates for retaining events during Wi-Fi outages.
 
 ## 8. LCD
+- Physical LCD presence confirmed by user.
 - 1.3" 240x240 **ST7789V3**, 8-bit 8080 parallel interface through **FSMC**.
 - Chip select = FSMC_NE3 (PG10), so base address 0x68000000.
 - DC/RS = FSMC_A18 (PD13). With an 8-bit bus, command at 0x68000000 and data at 0x68040000 (computed, verify with display test).
@@ -92,7 +94,7 @@ Good candidates for retaining events during Wi-Fi outages.
 | Reset button | NRST | hardware reset | OK |
 | Buzzer | PB0 | NPN driver, active buzzer, drive high for on | OK |
 | Status LED | PF12 = LED_R, PF11 = LED_B | Red + blue only, common-anode (tied to 3V3), **active low**. The schematic has no green LED signal. | OK (schematic) |
-| LED matrix (19x SK6805, WS2812-style) | DATA = PA8, EN = PF2 (through 74LVC1G125) | optional status display | OK |
+| LED matrix (19x SK6805, WS2812-style) | DATA = PA8, EN = PF2 (through 74LVC1G125) | optional status display; physical presence confirmed by user | OK |
 | IR TX / IR RX | PB1 / PF8 | not needed for this project | OK |
 
 ## 10. Present but unused (record in the component inventory table as "excluded, no project function")

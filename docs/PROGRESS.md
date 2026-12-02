@@ -1,39 +1,42 @@
 # Project Progress
 
 ## Current phase
-0 Setup
+1 Bring-up
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
 |---|---|---|
-| Firmware/build setup | not started | Tracked files contain no `platformio.ini`, `src/`, or firmware/test files. |
-| Hardware pin verification | in progress | Requested MCU pin-net mappings are marked OK (schematic) in `docs/hardware-facts.md`; physical-board revision and operation remain unverified. |
-| Hardware documentation | in progress | `docs/hardware-facts.md` records the target board and pin map, distinguishing schematic evidence from physical-board verification. |
+| Firmware/build setup | not started | No `platformio.ini` or firmware sources; Phase 1 remains plan-only pending approval. |
+| Hardware pin verification | in progress | User confirmed HW V1.1 and component presence; schematic mappings are documented, but peripheral operation remains untested. |
+| Hardware documentation | in progress | `docs/hardware-facts.md` distinguishes user-confirmed physical facts from schematic assumptions and untested behavior. |
 
 ## Last session summary
-- What changed (files added/modified): Updated `docs/hardware-facts.md` with schematic-confirmed pin mappings and `docs/PROGRESS.md` with the corrected repository paths and current status.
-- Commands I ran or you asked me to run: No build, flash, or serial commands were run.
-- Actual results (paste real build/flash/serial output, do not summarize or invent): `pio run`, flashing, and serial testing were not run; no build/flash/serial output is available.
+- What changed (files added/modified): Updated `docs/hardware-facts.md` and `docs/PROGRESS.md` with the user's physical-board confirmations. Phase 1 implementation remains plan-only.
+- Commands I ran or you asked me to run: Checked PlatformIO Core/boards and local package metadata with `C:\Users\Lenovo\.platformio\penv\Scripts\pio.exe`; inspected the cached framework and FreeRTOS sources.
+- Actual results (paste real build/flash/serial output, do not summarize or invent): PlatformIO Core 6.2.0 lists STM32F407ZGT6 board profiles; cached STM32CubeF4 is 1.28.3 and includes FreeRTOS V10.3.1. No build, flash, or serial test was run.
 
 ## Verified vs unverified
-- VERIFIED on hardware by user: unknown; no hardware test confirmation was provided.
-- WRITTEN but NOT yet tested on hardware: The schematic page 3/sheet 5 pin mappings in `docs/hardware-facts.md`; physical-board revision and operation are unverified.
-- Assumptions you made: Phase `0 Setup` is inferred from the initial repository contents and absence of firmware/build files. Schematic pin labels are treated as design evidence only, not hardware test results.
+- VERIFIED on hardware by user: Board silkscreen HW V1.1; onboard microphone, LED matrix, LCD, and Wi-Fi module are physically present.
+- WRITTEN but NOT yet tested on hardware: Schematic pin mappings and board bring-up plan; codec initialization, I2S3ext capture, LED operation, Wi-Fi identity, clock, UART, and RTOS have not been tested.
+- Assumptions you made: Wi-Fi module is assumed RW007 per schematic; its model/transport is unconfirmed. Current cached PlatformIO package versions are not yet a project-resolved dependency set.
 
 ## Open questions / blockers
-- `.github/copilot-instructions.md` and `docs/hardware-facts.md` are now present at their documented paths.
-- Physical board revision, microphone presence, and Wi-Fi module marking still need user confirmation.
-- The PlatformIO firmware project has not yet been set up.
+- PlatformIO Core is not on PATH, but its local executable is available; use the full path or add it to PATH.
+- No RT-Spark board definition exists. `black_f407zg` matches the MCU and flash but is a different board profile; a Spark-1-specific board JSON is preferred.
+- The cached STM32CubeF4 builder does not auto-build FreeRTOS; the kernel source is present but needs explicit build integration.
+- Wi-Fi module identity, ST-Link/USART1 enumeration and serial COM port, and visible status-LED behavior need confirmation.
+- No PlatformIO project has been set up.
 
 ## VERIFY pins still unconfirmed
-- Listed signal mappings are marked `OK (schematic)`; the physical board still needs confirmation.
+- Phase 1 pins are specified by `docs/hardware-facts.md`; actual LED and USART1 operation remain untested.
 - LCD data address `0x68040000` is computed and must be verified with a display test.
-- Schematic shows only red and blue LED signals; no green LED signal is shown.
+- Wi-Fi module is physically present but only assumed RW007 until the proof of concept.
 
 ## Decisions made (and why)
-- Use `0 Setup` as the current phase because no firmware/build setup is present in the tracked repository.
-- Distinguish schematic-confirmed mappings from physical-board confirmation; the LCD data address remains subject to a display test.
+- Enter Phase 1 planning with no firmware changes until the plan is approved.
+- Use a Spark-1-specific PlatformIO board definition rather than a different vendor board profile.
+- Distinguish user-confirmed physical presence from untested peripheral operation and schematic-only assumptions.
 - Update this progress log at the end of each task, as requested.
 
 ## Next recommended step
-Confirm the physical board revision, microphone presence, and Wi-Fi module marking; verify the computed LCD data address with a display test.
+Review and approve the Phase 1 plan; then implement and build the minimal clock, USART1, LED, and two-task FreeRTOS bring-up.
