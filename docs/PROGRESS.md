@@ -142,6 +142,7 @@ Phase 2 sensors
 - Remaining assumptions: schematic values and untested peripheral mappings match this board; the Wi-Fi module remains assumed RW007 per schematic.
 
 ## Open questions / blockers
+- POR reset flag not observed on board (USB replug reports PIN; likely ST-Link toggles NRST or the 3.3 V rail does not drop long enough). Decoder code covers POR; not hardware-tested.
 - Three non-fatal unused-parameter warnings originate in the cached STM32CubeF4 HAL flash-extension source.
 - Wi-Fi module identity and behavior are still unconfirmed.
 
