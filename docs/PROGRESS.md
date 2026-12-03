@@ -10,6 +10,7 @@ Phase 2 sensors
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
 | Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
+| Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | HAL I2C2 bus, drivers, combined polling task, all 10 native tests and firmware build pass; not flashed or tested on hardware. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -248,4 +249,60 @@ Phase 2 sensors
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Flash Stage B and verify AHT21 readings, CRC handling, fault reporting, recovery, and temperature against a reference thermometer.
+Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bus recovery and status reporting, check tilt at flat/45-degree/upside-down positions, cover the light sensor, and wave a hand near proximity as a local obstruction/placement indication. Compare AHT21 temperature with a reference thermometer. Movement output is board movement only; no infant-related inference is made.
+
+## Phase 2 Stage 2 I2C2 sensors implementation
+- Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.
+- Added AP3216C reset/configuration and ALS range readback, burst read of IR/ALS/proximity registers, and explicit IR overflow status. Lux uses range 1 at 0.36 lux/count. ICM-20608-G checks WHO_AM_I=0xAF, logs an unexpected actual value, configures +/-2 g and +/-250 dps, and reads a 14-byte burst beginning at 0x3B.
+- Added a combined 100 ms polling task (ICM each cycle; AP3216C every fifth), publishing an 8-record queue every 500 ms with board-motion latch and drop count. PG12/PG13 are unused. Missing or invalid sensor data remains a fault status.
+- Status: written, not tested on board. No upload was performed.
+- Native command: `pio test -e native`; all 10 tests passed:
+  ```text
+  test\test_aht21\test_main.c:107: test_python_reference_frame [PASSED]
+  test\test_aht21\test_main.c:108: test_bad_crc_is_rejected [PASSED]
+  test\test_aht21\test_main.c:109: test_busy_frame_with_valid_crc_is_rejected [PASSED]
+  test\test_aht21\test_main.c:110: test_zero_raw_values [PASSED]
+  test\test_aht21\test_main.c:111: test_maximum_raw_values_are_bounded [PASSED]
+  test\test_aht21\test_main.c:112: test_negative_temperature_and_minus_zero_format [PASSED]
+  test\test_sensor_math\test_main.c:56: test_tilt_reference_vectors [PASSED]
+  test\test_sensor_math\test_main.c:57: test_zero_vector_is_invalid [PASSED]
+  test\test_sensor_math\test_main.c:58: test_lux_range_one_upper_bound [PASSED]
+  test\test_sensor_math\test_main.c:59: test_movement_trigger_and_hysteresis_clear [PASSED]
+  ================= 10 test cases: 10 succeeded in 00:00:02.978 =================
+  ```
+- Firmware command: `pio run -e rt_spark` (no upload), successful last 30 lines:
+  ```text
+  Processing rt_spark (platform: ststm32@20.0.0; framework: stm32cube; board: rt_spark_f407zg)
+  --------------------------------------------------------------------------------
+  Verbose mode can be enabled via `-v, --verbose` option
+  CONFIGURATION: https://docs.platformio.org/page/boards/ststm32/rt_spark_f407zg.html
+  PLATFORM: ST STM32 (20.0.0) > RT-Spark STM32F407ZG
+  HARDWARE: STM32F407ZGT6 168MHz, 128KB RAM, 1MB Flash
+  DEBUG: Current (stlink) External (stlink)
+  PACKAGES:
+   - framework-stm32cubef4 @ 1.28.3
+   - tool-ldscripts-ststm32 @ 0.3.0
+   - tool-openocd @ 3.1200.7 (12.0)
+   - toolchain-gccarmnoneeabi @ 1.70201.0 (7.2.1)
+  LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+  LDF Modes: Finder ~ chain, Compatibility ~ soft
+  Found 61 compatible libraries
+  Scanning dependencies...
+  Dependency Graph
+  |-- FreeRTOS-Kernel @ 10.3.1
+  Building in release mode
+  Compiling .pio\build\rt_spark\src\app_tasks.o
+  Compiling .pio\build\rt_spark\src\i2c2_sensor_task.o
+  Compiling .pio\build\rt_spark\src\i2c2_sensors.o
+  Linking .pio\build\rt_spark\firmware.elf
+  Checking size .pio\build\rt_spark\firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [=         ]  13.2% (used 17264 bytes from 131072 bytes)
+  Flash: [          ]   2.2% (used 23308 bytes from 1048576 bytes)
+  Building .pio\build\rt_spark\firmware.bin
+  ========================= [SUCCESS] Took 2.46 seconds =========================
+  Environment    Status    Duration
+  -------------  --------  ------------
+  rt_spark       SUCCESS   00:00:02.458
+  ========================= 1 succeeded in 00:00:02.458 =========================
+  ```

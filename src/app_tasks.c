@@ -1,6 +1,7 @@
 #include "app_tasks.h"
 #include "clock_config.h"
 #include "aht21_frame.h"
+#include "i2c2_sensor_task.h"
 #include "stm32f4xx_hal.h"
 #include "sensor_task.h"
 #include "swi2c.h"
@@ -16,6 +17,7 @@
 
 static QueueHandle_t log_queue;
 static QueueHandle_t sensor_queue;
+static QueueHandle_t i2c2_sensor_queue;
 static TaskHandle_t led_task_handle;
 static TaskHandle_t log_task_handle;
 static char reset_cause[LOG_MESSAGE_LENGTH] = "unknown";
@@ -51,6 +53,56 @@ static void LogSensorRecord(const SensorRecord *record)
                        (unsigned long)AHT21_SensorDroppedRecords());
     }
     (void)App_LogMessage(message);
+}
+
+static void LogI2C2SensorRecord(const I2C2SensorRecord *record)
+{
+    const uint32_t uptime_ms = (uint32_t)(((uint64_t)record->timestamp * 1000U) /
+                                          configTICK_RATE_HZ);
+    char imu_fields[80];
+    char light_fields[48];
+    char ir_field[20];
+    if (record->icm_status == SENSOR2_OK)
+    {
+        (void)snprintf(imu_fields, sizeof(imu_fields),
+                       "tilt=%lu.%02lu deg a=%ld/%ld/%ld mg",
+                       (unsigned long)(record->tilt_cdeg / 100U),
+                       (unsigned long)(record->tilt_cdeg % 100U),
+                       (long)record->ax_mg, (long)record->ay_mg,
+                       (long)record->az_mg);
+    }
+    else
+    {
+        (void)snprintf(imu_fields, sizeof(imu_fields), "tilt=-- a=--/--/-- mg");
+    }
+    if (record->ap_status == SENSOR2_OK)
+    {
+        (void)snprintf(light_fields, sizeof(light_fields),
+                       "lux=%lu.%02lu prox=%u",
+                       (unsigned long)(record->lux_x100 / 100U),
+                       (unsigned long)(record->lux_x100 % 100U),
+                       (unsigned)record->proximity_raw);
+    }
+    else
+    {
+        (void)snprintf(light_fields, sizeof(light_fields), "lux/prox=--");
+    }
+    if ((record->ap_status == SENSOR2_OK) ||
+        (record->ap_status == SENSOR2_IR_OVERFLOW))
+    {
+        (void)snprintf(ir_field, sizeof(ir_field), "ir=%u",
+                       (unsigned)record->ir_raw);
+    }
+    else
+    {
+        (void)snprintf(ir_field, sizeof(ir_field), "ir=--");
+    }
+    USART1_Log("I2C2 t=%lu ms %s moved_board=%u %s %s ICM=%s AP=%s dropped=%lu",
+               (unsigned long)uptime_ms, imu_fields,
+               (unsigned)record->moved_since_record, light_fields, ir_field,
+               Sensor2_StatusName(record->icm_status),
+               Sensor2_StatusName(record->ap_status),
+               (unsigned long)I2C2Sensor_DroppedRecords());
 }
 
 void AppTasks_SetResetCause(const char *cause)
@@ -115,6 +167,11 @@ static void LogTask(void *argument)
         {
             LogSensorRecord(&sensor_record);
         }
+        I2C2SensorRecord i2c2_record;
+        while (xQueueReceive(i2c2_sensor_queue, &i2c2_record, 0U) == pdPASS)
+        {
+            LogI2C2SensorRecord(&i2c2_record);
+        }
 
         const TickType_t uptime_ticks = xTaskGetTickCount();
         const UBaseType_t led_stack_watermark =
@@ -157,6 +214,12 @@ void AppTasks_Start(void)
         USART1_Log("FreeRTOS sensor queue creation failed");
         Error_Handler();
     }
+    i2c2_sensor_queue = xQueueCreate(8U, sizeof(I2C2SensorRecord));
+    if (i2c2_sensor_queue == NULL)
+    {
+        USART1_Log("I2C2 sensor queue creation failed");
+        Error_Handler();
+    }
 
     if (xTaskCreate(LedTask, "LED", LED_TASK_STACK_WORDS, NULL, 2U,
                     &led_task_handle) != pdPASS)
@@ -170,6 +233,11 @@ void AppTasks_Start(void)
     }
     /* AHT21 retries 3 total attempts per cycle, about 50 ms apart. */
     if (xTaskCreate(AHT21_SensorTask, "AHT21", 256U, sensor_queue, 1U, NULL) != pdPASS)
+    {
+        Error_Handler();
+    }
+    if (xTaskCreate(I2C2SensorTask, "I2C2Sensor", 384U,
+                    i2c2_sensor_queue, 1U, NULL) != pdPASS)
     {
         Error_Handler();
     }

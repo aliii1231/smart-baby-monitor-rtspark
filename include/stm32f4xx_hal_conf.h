@@ -6,6 +6,7 @@
 #define HAL_GPIO_MODULE_ENABLED
 #define HAL_EXTI_MODULE_ENABLED
 #define HAL_DMA_MODULE_ENABLED
+#define HAL_I2C_MODULE_ENABLED
 #define HAL_CORTEX_MODULE_ENABLED
 #define HAL_FLASH_MODULE_ENABLED
 #define HAL_PWR_MODULE_ENABLED
@@ -73,6 +74,7 @@
 #include "stm32f4xx_hal_gpio.h"
 #include "stm32f4xx_hal_exti.h"
 #include "stm32f4xx_hal_dma.h"
+#include "stm32f4xx_hal_i2c.h"
 #include "stm32f4xx_hal_cortex.h"
 #include "stm32f4xx_hal_flash.h"
 #include "stm32f4xx_hal_flash_ex.h"

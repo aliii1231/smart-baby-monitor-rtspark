@@ -1,6 +1,6 @@
 # smart-baby-monitor-rtspark
 
-## Current stage: Phase 2 sensors, Stage B (AHT21)
+## Current stage: Phase 2 sensors, Stage 2 (I2C2 AP3216C + ICM-20608-G)
 
 Target: RT-Spark (Spark-1), STM32F407ZGT6, built with PlatformIO and STM32Cube
 HAL. FreeRTOS Kernel V10.3.1 is vendored under `lib/FreeRTOS-Kernel/` from the
@@ -11,6 +11,16 @@ Stage 1 and Stage 2 have been verified on hardware by the user. Stage A's
 software I2C probe was also verified: AHT21 address 0x38 ACK, idle PE0/PE1 high,
 5 us SCL half-period, and 126 us transaction. Stage B is implemented but not
 yet tested on the board.
+
+The I2C2 AP3216C and ICM-20608-G implementation is written and not tested on
+the board. It uses PF0/PF1 (AF4) at 100 kHz with a shared FreeRTOS mutex and
+bus recovery. The combined task samples the ICM at 100 ms and AP3216C every
+500 ms; it publishes an 8-record queue entry every 500 ms. It polls only; PG12
+and PG13 interrupts are unused. A movement flag describes movement of the
+board only. AP3216C proximity is a local obstruction/placement indication and
+does not indicate infant presence. Missing devices, bus errors, invalid sensor
+data, and AP3216C IR overflow are reported as faults; invalid ALS/proximity
+values are not presented as normal readings.
 
 ## Stage 2 structure
 
@@ -37,6 +47,16 @@ yet tested on the board.
   parsing, CRC-8 and signed temperature formatting.
 - `src/sensor_task.c`: 2 s sensor task, 3 attempts per cycle, 10 s fault
   recovery, and an 8-record queue consumed by the log task.
+- `src/i2c2_bus.c`: HAL I2C2 at 100 kHz on schematic-confirmed PF0/PF1 AF4,
+  50 ms mutex acquisition, bounded HAL transfers, and SDA recovery (up to nine
+  SCL pulses, STOP, peripheral reset, and HAL re-init).
+- `src/i2c2_sensors.c`: AP3216C reset/configuration, ALS range readback,
+  burst ALS/proximity/IR sample with IR-overflow validity handling, and
+  ICM-20608 WHO_AM_I/configuration/14-byte burst sample.
+- `src/sensor_math.c`: HAL-free integer tilt, range-1 lux conversion, and
+  board-motion hysteresis; covered by `test/test_sensor_math`.
+- `src/i2c2_sensor_task.c`: 100 ms ICM polling, AP3216C read every fifth
+  cycle, 500 ms timestamped records, latched board motion, and drop counting.
 
 PlatformIO packages are pinned in `platformio.ini`:
 
@@ -60,12 +80,12 @@ Open the USART1 log at 115200 baud with:
 pio device monitor -e rt_spark
 ```
 
-Run the hardware-independent AHT21 frame tests on the host with:
+Run the hardware-independent AHT21 and sensor-math tests on the host with:
 
 ```text
 pio test -e native
 ```
 
-No upload is performed as part of the current Stage B implementation. Sensor
-driver and task behavior remain unverified on hardware until the user flashes
+No upload is performed as part of this implementation. The AHT21 Stage B and
+I2C2 sensor drivers/tasks remain unverified on hardware until the user flashes
 and checks the board.
