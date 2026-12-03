@@ -14,11 +14,12 @@ typedef enum
 } Swi2c_Status;
 
 void Swi2c_Init(void);
-Swi2c_Status Swi2c_ProbeAddress(uint8_t address_7bit,
-                                uint8_t *idle_scl_high,
-                                uint8_t *idle_sda_high,
-                                uint32_t *half_period_us,
-                                uint32_t *transaction_us);
+Swi2c_Status Swi2c_TransactionBegin(void);
+void Swi2c_TransactionEnd(void);
+Swi2c_Status Swi2c_Start(void);
+Swi2c_Status Swi2c_Stop(void);
+Swi2c_Status Swi2c_WriteByte(uint8_t value, Swi2c_Status nack_status);
+Swi2c_Status Swi2c_ReadByte(uint8_t *value, uint8_t send_ack);
 const char *Swi2c_StatusName(Swi2c_Status status);
 
 #endif /* SWI2C_H */

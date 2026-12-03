@@ -8,7 +8,8 @@ Phase 2 sensors
 |---|---|---|
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
-| Phase 2 Stage A software I2C probe | written, not tested on board | Open-drain PE0/PE1 bit-bang bus and once-per-second AHT21 address probe added; `pio run -e rt_spark` succeeded. No upload or board test. |
+| Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
+| Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -89,7 +90,7 @@ Phase 2 sensors
 ## Phase 2 Stage A software I2C probe
 - Added `include/swi2c.h`, `src/swi2c.c`, and a temporary once-per-second AHT21 address probe task. The task reports ACK/NACK, idle PE0/PE1 levels, measured SCL half-period, and transaction duration through the existing log queue.
 - The bus uses open-drain outputs, DWT cycle-count delays, bounded clock stretching, and suspends/resumes the FreeRTOS scheduler around each transaction. The Stage B retry policy (3 total attempts per cycle, about 50 ms apart) is recorded in a source comment.
-- Status: written, not tested on board. Build command: `pio run -e rt_spark` (no upload).
+- At initial implementation: written, not tested on board. Subsequently verified by the user as recorded below. Build command: `pio run -e rt_spark` (no upload).
 - Actual result, last 30 lines:
   ```text
   Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_usb.o
@@ -122,6 +123,54 @@ Phase 2 sensors
   Flash: [          ]   1.6% (used 16336 bytes from 1048576 bytes)
   Building .pio\build\rt_spark\firmware.bin
   ========================= [SUCCESS] Took 6.02 seconds =========================
+  ```
+
+## Phase 2 Stage A hardware verification and Stage B implementation
+- User verified Stage A on the board: address 0x38 ACK, idle SCL=1 and SDA=1, measured half-period 5 us, and transaction duration 126 us.
+- Stage B adds the AHT21 driver, hardware-independent CRC/frame conversion and signed temperature formatting, an 8-record sensor queue with retries/fault recovery, and native unit tests. Status: written, not tested on board.
+- The retry policy is 3 attempts total per cycle, about 50 ms apart. After a failed cycle the task reports SENSOR_FAULT and retries every 10 s until recovery.
+- Native tests: `pio test -e native`; all 6 tests passed:
+  ```text
+  test\test_aht21\test_main.c:107: test_python_reference_frame [PASSED]
+  test\test_aht21\test_main.c:108: test_bad_crc_is_rejected [PASSED]
+  test\test_aht21\test_main.c:109: test_busy_frame_with_valid_crc_is_rejected [PASSED]
+  test\test_aht21\test_main.c:110: test_zero_raw_values [PASSED]
+  test\test_aht21\test_main.c:111: test_maximum_raw_values_are_bounded [PASSED]
+  test\test_aht21\test_main.c:112: test_negative_temperature_and_minus_zero_format [PASSED]
+  ================== 6 test cases: 6 succeeded in 00:00:01.621 ==================
+  ```
+- Firmware build: `pio run -e rt_spark` (no upload), successful last 30 lines:
+  ```text
+  Processing rt_spark (platform: ststm32@20.0.0; framework: stm32cube; board: rt_spark_f407zg)
+  --------------------------------------------------------------------------------
+  Verbose mode can be enabled via `-v, --verbose` option
+  CONFIGURATION: https://docs.platformio.org/page/boards/ststm32/rt_spark_f407zg.html
+  PLATFORM: ST STM32 (20.0.0) > RT-Spark STM32F407ZG
+  HARDWARE: STM32F407ZGT6 168MHz, 128KB RAM, 1MB Flash
+  DEBUG: Current (stlink) External (stlink)
+  PACKAGES:
+   - framework-stm32cubef4 @ 1.28.3
+   - tool-ldscripts-ststm32 @ 0.3.0
+   - tool-openocd @ 3.1200.7 (12.0)
+   - toolchain-gccarmnoneeabi @ 1.70201.0 (7.2.1)
+  LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+  LDF Modes: Finder ~ chain, Compatibility ~ soft
+  Found 61 compatible libraries
+  Scanning dependencies...
+  Dependency Graph
+  |-- FreeRTOS-Kernel @ 10.3.1
+  Building in release mode
+  Compiling .pio\build\rt_spark\src\aht21.o
+  Checking size .pio\build\rt_spark\firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [=         ]  13.1% (used 17168 bytes from 131072 bytes)
+  Flash: [          ]   1.7% (used 17796 bytes from 1048576 bytes)
+  ========================= [SUCCESS] Took 1.86 seconds =========================
+
+  Environment    Status    Duration
+  -------------  --------  ------------
+  rt_spark       SUCCESS   00:00:01.858
+  ========================= 1 succeeded in 00:00:01.980 =========================
   ```
 
 ## Stage 1 bring-up session summary
@@ -199,4 +248,4 @@ Phase 2 sensors
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-After build review, verify the AHT21 probe on hardware before proceeding to the Stage B sensor driver.
+Flash Stage B and verify AHT21 readings, CRC handling, fault reporting, recovery, and temperature against a reference thermometer.

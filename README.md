@@ -1,16 +1,16 @@
 # smart-baby-monitor-rtspark
 
-## Current stage: Stage 2 (FreeRTOS)
+## Current stage: Phase 2 sensors, Stage B (AHT21)
 
 Target: RT-Spark (Spark-1), STM32F407ZGT6, built with PlatformIO and STM32Cube
 HAL. FreeRTOS Kernel V10.3.1 is vendored under `lib/FreeRTOS-Kernel/` from the
 STM32CubeF4 1.28.3 package. The GCC ARM Cortex-M4F port and `heap_4.c` are used
 directly; CMSIS-RTOS wrappers are not part of the build.
 
-Stage 1 has been verified on hardware by the user: SYSCLK=168000000 Hz,
-USART1 at 115200, active-low red LED PF12 blinking at 1 Hz, and uptime matching
-a stopwatch. Stage 2 keeps HAL's millisecond timebase on TIM6 and gives SysTick
-to FreeRTOS.
+Stage 1 and Stage 2 have been verified on hardware by the user. Stage A's
+software I2C probe was also verified: AHT21 address 0x38 ACK, idle PE0/PE1 high,
+5 us SCL half-period, and 126 us transaction. Stage B is implemented but not
+yet tested on the board.
 
 ## Stage 2 structure
 
@@ -31,6 +31,12 @@ to FreeRTOS.
   task and queue while reserving most SRAM for application buffers.
 - `lib/FreeRTOS-Kernel/`: kernel sources, headers, ARM_CM4F port, heap_4 and
   license/readme; library metadata selects only those sources for the build.
+- `src/swi2c.c`: open-drain PE0/PE1 software I2C, DWT timing and bounded stretch
+  timeout. Each transaction suspends/resumes FreeRTOS task scheduling.
+- `src/aht21.c` and `src/aht21_frame.c`: AHT21 transactions, integer frame
+  parsing, CRC-8 and signed temperature formatting.
+- `src/sensor_task.c`: 2 s sensor task, 3 attempts per cycle, 10 s fault
+  recovery, and an 8-record queue consumed by the log task.
 
 PlatformIO packages are pinned in `platformio.ini`:
 
@@ -54,6 +60,12 @@ Open the USART1 log at 115200 baud with:
 pio device monitor -e rt_spark
 ```
 
-No upload is performed as part of this Stage 2 implementation task. Hardware
-behavior of the FreeRTOS scheduler and tasks remains unverified until the user
-flashes and checks the board.
+Run the hardware-independent AHT21 frame tests on the host with:
+
+```text
+pio test -e native
+```
+
+No upload is performed as part of the current Stage B implementation. Sensor
+driver and task behavior remain unverified on hardware until the user flashes
+and checks the board.
