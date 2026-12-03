@@ -1,13 +1,13 @@
 # Project Progress
 
 ## Current phase
-Stage 2 (FreeRTOS)
+Phase 2 sensors
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
 |---|---|---|
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
-| Stage 2 FreeRTOS | in progress | FreeRTOS V10.3.1 kernel, Cortex-M4F port, heap_4, RTOS hooks, and LED/log tasks added; `pio run -e rt_spark` succeeded. Not flashed or tested on hardware. |
+| Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -46,6 +46,43 @@ Stage 2 (FreeRTOS)
   Flash: [          ]   1.4% (used 15076 bytes from 1048576 bytes)
   Building .pio\build\rt_spark\firmware.bin
   ========================= [SUCCESS] Took 5.71 seconds =========================
+  ```
+
+## Stage 2 hardware verification and reset-log update
+- User verified the FreeRTOS behavior on hardware during a 5+ minute soak at 301 s and 426 s. Tick rate remained 1000 ticks/s, LED toggled every 500 ms, free heap and minimum-ever free heap remained 10784 B, and stack high-water marks were LED=204 words and log=312 words.
+- The reset observed around 426 s was caused by the user unplugging USB; reconnecting power produced the expected power-on reset and was not a firmware fault.
+- The boot-decoded reset cause is now retained and appended to each periodic log line as `reset=<cause>`.
+- Build command: `pio run -e rt_spark` (no upload).
+- Actual result, last 30 lines:
+  ```text
+  Processing rt_spark (platform: ststm32@20.0.0; framework: stm32cube; board: rt_spark_f407zg)
+  --------------------------------------------------------------------------------
+  Verbose mode can be enabled via `-v, --verbose` option
+  CONFIGURATION: https://docs.platformio.org/page/boards/ststm32/rt_spark_f407zg.html
+  PLATFORM: ST STM32 (20.0.0) > RT-Spark STM32F407ZG
+  HARDWARE: STM32F407ZGT6 168MHz, 128KB RAM, 1MB Flash
+  DEBUG: Current (stlink) External (stlink)
+  PACKAGES:
+   - framework-stm32cubef4 @ 1.28.3
+   - tool-ldscripts-ststm32 @ 0.3.0
+   - tool-openocd @ 3.1200.7 (12.0)
+   - toolchain-gccarmnoneeabi @ 1.70201.0 (7.2.1)
+  LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+  LDF Modes: Finder ~ chain, Compatibility ~ soft
+  Found 60 compatible libraries
+  Scanning dependencies...
+  Dependency Graph
+  |-- FreeRTOS-Kernel @ 10.3.1
+  Building in release mode
+  Compiling .pio\build\rt_spark\src\app_tasks.o
+  Compiling .pio\build\rt_spark\src\main.o
+  Linking .pio\build\rt_spark\firmware.elf
+  Checking size .pio\build\rt_spark\firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [=         ]  13.1% (used 17120 bytes from 131072 bytes)
+  Flash: [          ]   1.5% (used 15248 bytes from 1048576 bytes)
+  Building .pio\build\rt_spark\firmware.bin
+  ========================= [SUCCESS] Took 3.97 seconds =========================
   ```
 
 ## Stage 1 bring-up session summary
@@ -105,9 +142,11 @@ Stage 2 (FreeRTOS)
 - Remaining assumptions: schematic values and untested peripheral mappings match this board; the Wi-Fi module remains assumed RW007 per schematic.
 
 ## Open questions / blockers
-- Stage 1 reset-flag bug was that RCC_CSR flags were printed without being cleared, so `0x1E000000` (several flags set at once) did not show the true reset cause. Stage 2 code now decodes POR, PIN, SFT, IWDG, WWDG, BOR and LPWR flags by name and clears them after capture; this reset reporting has not yet been verified on hardware.
 - Three non-fatal unused-parameter warnings originate in the cached STM32CubeF4 HAL flash-extension source.
 - Wi-Fi module identity and behavior are still unconfirmed.
+
+## Resolved items
+- Reset cause reporting: decoded POR, PIN, SFT, IWDG, WWDG, BOR and LPWR flags are cleared after capture. The reset seen around 426 s was a power-on reset after USB unplug/replug, not an unexplained firmware reset.
 
 ## VERIFY pins still unconfirmed
 - LCD data address `0x68040000` remains computed and must be verified with a display test.
@@ -120,4 +159,4 @@ Stage 2 (FreeRTOS)
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-After the user flashes Stage 2, verify the FreeRTOS LED cadence and USART1 task/heap/stack logs on the board; do not mark Stage 2 hardware behavior verified until confirmed by the user.
+Proceed with Phase 2 sensors.

@@ -13,6 +13,17 @@
 static QueueHandle_t log_queue;
 static TaskHandle_t led_task_handle;
 static TaskHandle_t log_task_handle;
+static char reset_cause[LOG_MESSAGE_LENGTH] = "unknown";
+
+void AppTasks_SetResetCause(const char *cause)
+{
+    if (cause == NULL)
+    {
+        cause = "unknown";
+    }
+    (void)strncpy(reset_cause, cause, sizeof(reset_cause) - 1U);
+    reset_cause[sizeof(reset_cause) - 1U] = '\0';
+}
 
 void App_LogSetMutex(SemaphoreHandle_t mutex)
 {
@@ -68,13 +79,14 @@ static void LogTask(void *argument)
         const UBaseType_t log_stack_watermark =
             uxTaskGetStackHighWaterMark(log_task_handle);
 
-        USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM LED=%lu words log=%lu words",
+        USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM LED=%lu words log=%lu words | reset=%s",
                    (unsigned long)uptime_ticks,
                    (unsigned long)(uptime_ticks / configTICK_RATE_HZ),
                    (unsigned long)xPortGetFreeHeapSize(),
                    (unsigned long)xPortGetMinimumEverFreeHeapSize(),
                    (unsigned long)led_stack_watermark,
-                   (unsigned long)log_stack_watermark);
+                   (unsigned long)log_stack_watermark,
+                   reset_cause);
     }
 }
 

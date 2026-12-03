@@ -26,7 +26,6 @@ int main(void)
     HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
     HAL_Init();
     SystemClock_Config();
-    HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
 
     __HAL_RCC_GPIOF_CLK_ENABLE();
     GPIO_InitTypeDef led = {0};
@@ -64,6 +63,7 @@ int main(void)
                (flags_length == 0U) ? "none" : decoded_flags);
     __HAL_RCC_CLEAR_RESET_FLAGS();
 
+    AppTasks_SetResetCause((flags_length == 0U) ? "none" : decoded_flags);
     AppTasks_Start();
     for (;;)
     {

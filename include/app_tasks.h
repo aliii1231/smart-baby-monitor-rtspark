@@ -5,6 +5,7 @@
 #include "semphr.h"
 
 void AppTasks_Start(void);
+void AppTasks_SetResetCause(const char *cause);
 void App_LogSetMutex(SemaphoreHandle_t mutex);
 BaseType_t App_LogMessage(const char *message);
 
