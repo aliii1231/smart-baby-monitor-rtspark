@@ -1,13 +1,13 @@
 # Project Progress
 
 ## Current phase
-1 Bring-up
+Stage 2 (FreeRTOS)
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
 |---|---|---|
-| Firmware/build setup | in progress | `platformio.ini` and Stage 1 firmware added; `pio run -e rt_spark` succeeded. Not flashed or tested on hardware. |
-| Hardware pin verification | in progress | User-confirmed HW V1.1 and component presence; pin mappings are schematic-confirmed, not physically exercised. |
+| Firmware/build setup | works on board (user-verified) | Stage 1 flashed and verified by the user; SYSCLK, USART1 logging, TIM6 uptime, and PF12 red LED behavior confirmed. |
+| Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
 ## Last session summary
@@ -56,17 +56,22 @@
   No upload or serial output: not run. The successful build also emitted three non-fatal `-Wunused-parameter` warnings for `Banks` in the cached STM32CubeF4 `stm32f4xx_hal_flash_ex.c`.
 
 ## Verified vs unverified
-- VERIFIED on hardware by user: Board silkscreen HW V1.1; onboard microphone, LED matrix, LCD, and Wi-Fi module are physically present.
-- WRITTEN but NOT yet tested on hardware: Stage 1 clock, USART1 logging, TIM6 HAL tick, and PF12 active-low LED blink; build succeeds, but no flash or physical test was performed.
-- Assumptions you made: Schematic values and pin mappings match this board; the HSE and peripheral behavior have not been measured on the board. The Wi-Fi module remains assumed RW007 per schematic.
+- VERIFIED on hardware by user: Board silkscreen HW V1.1; onboard microphone, LED matrix, LCD, and Wi-Fi module are physically present. Stage 1 is works on board (user-verified): SYSCLK reported 168000000 Hz, USART1 boot/reset log observed, PF12 red LED blinked at 1 Hz, and the uptime counter matched a stopwatch.
+- Stage 1 serial output recorded from the user:
+  ```text
+  RT-Spark Stage 1 boot | SYSCLK=168000000 Hz | HAL=0x01080500
+  Reset cause flags: RCC_CSR=0x1E000000
+  uptime=1 s ... uptime=20 s
+  ```
+- Unverified: remaining hardware peripherals and mappings; the Wi-Fi module remains assumed RW007 per schematic.
+- Remaining assumptions: schematic values and untested peripheral mappings match this board; the Wi-Fi module remains assumed RW007 per schematic.
 
 ## Open questions / blockers
-- No build blocker remains. The board has not been flashed; ST-Link upload, USART1 COM-port output, actual clock, and LED behavior remain to be verified by the user.
+- Open bug: RCC_CSR reset flags are printed without being cleared, so `0x1E000000` (several flags set at once) does not show the true reset cause. Clear the flags after capturing them in a future firmware change.
 - Three non-fatal unused-parameter warnings originate in the cached STM32CubeF4 HAL flash-extension source.
 - Wi-Fi module identity and behavior are still unconfirmed.
 
 ## VERIFY pins still unconfirmed
-- Stage 1 uses PA9/PA10 for USART1 and PF12 for the red LED, all documented as schematic mappings; none has been confirmed by a physical test.
 - LCD data address `0x68040000` remains computed and must be verified with a display test.
 
 ## Decisions made (and why)
@@ -77,4 +82,4 @@
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-After the user connects the board, upload with `pio run -e rt_spark -t upload` and verify the USART1 boot/reset log and PF12 blink over USB-DBG/ST-Link. Record the actual serial output and hardware results before proceeding to FreeRTOS.
+Proceed with Stage 2 (FreeRTOS).
