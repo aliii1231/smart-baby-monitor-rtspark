@@ -10,7 +10,6 @@
 #define AP3216C_REG_ALS_CFG   0x10U
 #define AP3216C_REG_ALS_GAIN  0x30U
 #define AP3216C_REG_ALS_RANGE1 0x00U
-#define AP3216C_IR_OF         0x40U
 
 #define ICM20608_ADDRESS      0x68U
 #define ICM20608_REG_ACCEL_XH 0x3BU
@@ -186,20 +185,22 @@ Sensor2_Status AP3216C_Read(AP3216C_Device *device, AP3216C_Reading *reading)
         device->initialized = 0U;
         return status;
     }
-    reading->ir_raw = (uint16_t)data[0] | ((uint16_t)data[1] << 8U);
-    const uint16_t als = (uint16_t)data[2] | ((uint16_t)data[3] << 8U);
-    const uint8_t ir_overflow = (uint8_t)(data[5] & AP3216C_IR_OF);
-    if (ir_overflow != 0U)
+    SensorMath_AP3216CData decoded = {0};
+    const SensorMath_AP3216CStatus decode_status =
+        SensorMath_DecodeAP3216C(data, &decoded);
+    if (decode_status == SENSOR_MATH_AP3216C_INVALID_ARGUMENT)
     {
-        /* Per the requested validity rule, invalidate ALS and proximity too. */
-        reading->lux_x100 = 0U;
-        reading->proximity_raw = 0U;
+        return SENSOR2_INVALID;
+    }
+    reading->ir_raw = decoded.ir_raw;
+    reading->lux_x100 = decoded.lux_x100;
+    reading->proximity_raw = decoded.proximity_raw;
+    if (decode_status == SENSOR_MATH_AP3216C_IR_OVERFLOW)
+    {
+        /* Do not expose channels as valid when the datasheet flags overflow. */
         return SENSOR2_IR_OVERFLOW;
     }
-    reading->lux_x100 = SensorMath_LuxX100(als);
     /* Proximity is local obstruction/placement context only, never presence. */
-    reading->proximity_raw = (uint16_t)data[4] |
-                             ((uint16_t)(data[5] & 0x03U) << 8U);
     return SENSOR2_OK;
 }
 

@@ -88,6 +88,36 @@ uint32_t SensorMath_LuxX100(uint16_t als_counts)
     return (uint32_t)als_counts * SENSOR_MATH_LUX_X100_PER_COUNT;
 }
 
+SensorMath_AP3216CStatus SensorMath_DecodeAP3216C(
+    const uint8_t registers[6], SensorMath_AP3216CData *decoded)
+{
+    if ((registers == NULL) || (decoded == NULL))
+    {
+        return SENSOR_MATH_AP3216C_INVALID_ARGUMENT;
+    }
+
+    /* AP3216C Rev0.86: IR 10-bit = (0x0B << 2) | (0x0A & 0x03). */
+    decoded->ir_raw = (uint16_t)(((uint16_t)registers[1] << 2U) |
+                                 (registers[0] & 0x03U));
+    /* ALS 16-bit is little-endian across 0x0C (low), 0x0D (high). */
+    decoded->als_counts = (uint16_t)registers[2] |
+                          ((uint16_t)registers[3] << 8U);
+    /* PS 10-bit = ((0x0F & 0x3F) << 4) | (0x0E & 0x0F). */
+    decoded->proximity_raw = (uint16_t)(((uint16_t)(registers[5] & 0x3FU) << 4U) |
+                                        (registers[4] & 0x0FU));
+    decoded->lux_x100 = SensorMath_LuxX100(decoded->als_counts);
+
+    /* IR_OF is repeated at 0x0A[7], 0x0E[6], and 0x0F[6]. */
+    const uint8_t overflow = (uint8_t)(((registers[0] & 0x80U) != 0U) ||
+                                       ((registers[4] & 0x40U) != 0U) ||
+                                       ((registers[5] & 0x40U) != 0U));
+    decoded->ir_valid = (overflow == 0U) ? 1U : 0U;
+    decoded->als_valid = decoded->ir_valid;
+    decoded->proximity_valid = decoded->ir_valid;
+    return (overflow == 0U) ? SENSOR_MATH_AP3216C_OK :
+                              SENSOR_MATH_AP3216C_IR_OVERFLOW;
+}
+
 uint8_t SensorMath_UpdateMovement(SensorMath_MovementState *state,
                                  int32_t ax_mg, int32_t ay_mg,
                                  int32_t az_mg)
@@ -117,7 +147,7 @@ uint8_t SensorMath_UpdateMovement(SensorMath_MovementState *state,
         state->moving = 1U;
     }
     else if ((state->moving != 0U) &&
-             (delta_sq < ((uint64_t)threshold * threshold)))
+             (delta_sq <= ((uint64_t)threshold * threshold)))
     {
         state->moving = 0U;
     }

@@ -53,8 +53,9 @@ values are not presented as normal readings.
 - `src/i2c2_sensors.c`: AP3216C reset/configuration, ALS range readback,
   burst ALS/proximity/IR sample with IR-overflow validity handling, and
   ICM-20608 WHO_AM_I/configuration/14-byte burst sample.
-- `src/sensor_math.c`: HAL-free integer tilt, range-1 lux conversion, and
-  board-motion hysteresis; covered by `test/test_sensor_math`.
+- `src/sensor_math.c`: HAL-free AP3216C register decoding, integer tilt,
+  range-1 lux conversion, and board-motion hysteresis; covered by
+  `test/test_sensor_math`.
 - `src/i2c2_sensor_task.c`: 100 ms ICM polling, AP3216C read every fifth
   cycle, 500 ms timestamped records, latched board motion, and drop counting.
 

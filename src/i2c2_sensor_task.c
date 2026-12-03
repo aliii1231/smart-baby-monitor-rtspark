@@ -95,8 +95,10 @@ void I2C2SensorTask(void *argument)
                 record.lux_x100 = light.lux_x100;
                 record.proximity_raw = light.proximity_raw;
             }
-            /* IR remains diagnostic data when IR_OF invalidates ALS/PS. */
-            record.ir_raw = light.ir_raw;
+            if (ap_status == SENSOR2_OK)
+            {
+                record.ir_raw = light.ir_raw;
+            }
             record.moved_since_record = moved_latched;
             if (xQueueSend(queue, &record, 0U) == pdPASS)
             {

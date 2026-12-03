@@ -87,8 +87,7 @@ static void LogI2C2SensorRecord(const I2C2SensorRecord *record)
     {
         (void)snprintf(light_fields, sizeof(light_fields), "lux/prox=--");
     }
-    if ((record->ap_status == SENSOR2_OK) ||
-        (record->ap_status == SENSOR2_IR_OVERFLOW))
+    if (record->ap_status == SENSOR2_OK)
     {
         (void)snprintf(ir_field, sizeof(ir_field), "ir=%u",
                        (unsigned)record->ir_raw);
