@@ -9,8 +9,9 @@ Phase 2 sensors
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
-| Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
-| Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | Corrected AP3216C raw-register decoding; all 15 native tests and firmware build pass; not flashed or tested on hardware. |
+| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board. |
+| ICM-20608-G | works on board (user-verified) | User verified on the board. |
+| AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
