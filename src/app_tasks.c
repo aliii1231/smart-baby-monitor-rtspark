@@ -1,8 +1,10 @@
 #include "app_tasks.h"
 #include "clock_config.h"
 #include "stm32f4xx_hal.h"
+#include "swi2c.h"
 #include "usart1_log.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define LED_TASK_STACK_WORDS  256U
@@ -90,8 +92,38 @@ static void LogTask(void *argument)
     }
 }
 
+static void Swi2cProbeTask(void *argument)
+{
+    (void)argument;
+    TickType_t last_wake = xTaskGetTickCount();
+
+    for (;;)
+    {
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1000U));
+
+        uint8_t scl_high = 0U;
+        uint8_t sda_high = 0U;
+        uint32_t half_period_us = 0U;
+        uint32_t transaction_us = 0U;
+        const Swi2c_Status status =
+            Swi2c_ProbeAddress(0x38U, &scl_high, &sda_high,
+                               &half_period_us, &transaction_us);
+
+        char message[LOG_MESSAGE_LENGTH];
+        (void)snprintf(message, sizeof(message),
+                       "SWI2C 0x38 %s idle SCL=%u SDA=%u half=%lu us txn=%lu us",
+                       Swi2c_StatusName(status), (unsigned int)scl_high,
+                       (unsigned int)sda_high,
+                       (unsigned long)half_period_us,
+                       (unsigned long)transaction_us);
+        (void)App_LogMessage(message);
+    }
+}
+
 void AppTasks_Start(void)
 {
+    Swi2c_Init();
+
     SemaphoreHandle_t log_mutex = xSemaphoreCreateMutex();
     if (log_mutex == NULL)
     {
@@ -114,6 +146,11 @@ void AppTasks_Start(void)
     }
     if (xTaskCreate(LogTask, "Log", LOG_TASK_STACK_WORDS, NULL, 1U,
                     &log_task_handle) != pdPASS)
+    {
+        Error_Handler();
+    }
+    /* Stage B AHT21 retry policy: 3 attempts total per cycle, about 50 ms apart. */
+    if (xTaskCreate(Swi2cProbeTask, "I2CProbe", 256U, NULL, 1U, NULL) != pdPASS)
     {
         Error_Handler();
     }

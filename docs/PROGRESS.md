@@ -8,6 +8,7 @@ Phase 2 sensors
 |---|---|---|
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
+| Phase 2 Stage A software I2C probe | written, not tested on board | Open-drain PE0/PE1 bit-bang bus and once-per-second AHT21 address probe added; `pio run -e rt_spark` succeeded. No upload or board test. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -85,6 +86,44 @@ Phase 2 sensors
   ========================= [SUCCESS] Took 3.97 seconds =========================
   ```
 
+## Phase 2 Stage A software I2C probe
+- Added `include/swi2c.h`, `src/swi2c.c`, and a temporary once-per-second AHT21 address probe task. The task reports ACK/NACK, idle PE0/PE1 levels, measured SCL half-period, and transaction duration through the existing log queue.
+- The bus uses open-drain outputs, DWT cycle-count delays, bounded clock stretching, and suspends/resumes the FreeRTOS scheduler around each transaction. The Stage B retry policy (3 total attempts per cycle, about 50 ms apart) is recorded in a source comment.
+- Status: written, not tested on board. Build command: `pio run -e rt_spark` (no upload).
+- Actual result, last 30 lines:
+  ```text
+  Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_usb.o
+  Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_utils.o
+  Compiling .pio\build\rt_spark\src\app_tasks.o
+  Compiling .pio\build\rt_spark\src\clock_config.o
+  Compiling .pio\build\rt_spark\src\main.o
+  Compiling .pio\build\rt_spark\src\stm32f4xx_it.o
+  Compiling .pio\build\rt_spark\src\swi2c.o
+  Compiling .pio\build\rt_spark\src\usart1_log.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\croutine.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\event_groups.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\list.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\portable\GCC\ARM_CM4F\port.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\portable\MemMang\heap_4.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\queue.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\stream_buffer.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\tasks.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\timers.o
+  Compiling .pio\build\rt_spark\FrameworkCMSISDevice\gcc\startup_stm32f407xx.o
+  Compiling .pio\build\rt_spark\FrameworkCMSISDevice\system_stm32f4xx.o
+  Archiving .pio\build\rt_spark\libFrameworkCMSISDevice.a
+  Archiving .pio\build\rt_spark\liba1a\libFreeRTOS-Kernel.a
+  Indexing .pio\build\rt_spark\liba1a\libFreeRTOS-Kernel.a
+  Indexing .pio\build\rt_spark\libFrameworkCMSISDevice.a
+  Linking .pio\build\rt_spark\firmware.elf
+  Checking size .pio\build\rt_spark\firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [=         ]  13.1% (used 17128 bytes from 131072 bytes)
+  Flash: [          ]   1.6% (used 16336 bytes from 1048576 bytes)
+  Building .pio\build\rt_spark\firmware.bin
+  ========================= [SUCCESS] Took 6.02 seconds =========================
+  ```
+
 ## Stage 1 bring-up session summary
 - What changed (files added/modified): Added `platformio.ini`, `board/rt_spark_f407zg.json`, `include/stm32f4xx_hal_conf.h`, `include/clock_config.h`, `include/usart1_log.h`, `src/clock_config.c`, `src/stm32f4xx_it.c`, `src/usart1_log.c`, and `src/main.c`; updated `README.md` and this file.
 - Commands I ran or you asked me to run: `C:\Users\Lenovo\.platformio\penv\Scripts\pio.exe run -e rt_spark` (twice; the first attempt reported missing `url` and `vendor` in the custom board JSON, which were added before the successful build).
@@ -160,4 +199,4 @@ Phase 2 sensors
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Proceed with Phase 2 sensors.
+After build review, verify the AHT21 probe on hardware before proceeding to the Stage B sensor driver.
