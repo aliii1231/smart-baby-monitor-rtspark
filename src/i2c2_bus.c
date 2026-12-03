@@ -1,5 +1,6 @@
 #include "i2c2_bus.h"
 
+#include "ap3216c_debug.h"
 #include "clock_config.h"
 #include "FreeRTOS.h"
 #include "semphr.h"
@@ -187,6 +188,40 @@ I2C2_BusStatus I2C2_Read(uint8_t address7, uint8_t reg, uint8_t *data,
     }
     return Transfer(address7, reg, data, NULL, length);
 }
+
+#if (AP3216C_DEBUG_MODE == AP3216C_DEBUG_COMPARE) || \
+    (AP3216C_DEBUG_MODE == AP3216C_DEBUG_FULL)
+I2C2_BusStatus I2C2_ReadStopStart(uint8_t address7, uint8_t reg,
+                                  uint8_t *data, uint16_t length)
+{
+    if ((data == NULL) || (length == 0U))
+    {
+        return I2C2_BUS_ERROR;
+    }
+    if ((i2c2_mutex == NULL) ||
+        (xSemaphoreTake(i2c2_mutex,
+                        pdMS_TO_TICKS(I2C2_MUTEX_TIMEOUT_MS)) != pdPASS))
+    {
+        return I2C2_BUS_BUSY;
+    }
+
+    const uint16_t address = (uint16_t)address7 << 1U;
+    HAL_StatusTypeDef hal_status = HAL_I2C_Master_Transmit(
+        &i2c2, address, &reg, 1U, I2C2_TIMEOUT_MS); /* HAL ends this with STOP. */
+    if (hal_status == HAL_OK)
+    {
+        hal_status = HAL_I2C_Master_Receive(&i2c2, address, data, length,
+                                           I2C2_TIMEOUT_MS);
+    }
+    const I2C2_BusStatus result = MapHAL(hal_status);
+    if (hal_status != HAL_OK)
+    {
+        RecoverBus();
+    }
+    (void)xSemaphoreGive(i2c2_mutex);
+    return result;
+}
+#endif
 
 I2C2_BusStatus I2C2_Write(uint8_t address7, uint8_t reg,
                           const uint8_t *data, uint16_t length)

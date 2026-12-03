@@ -87,6 +87,17 @@ Run the hardware-independent AHT21 and sensor-math tests on the host with:
 pio test -e native
 ```
 
+AP3216C diagnostics are disabled in `rt_spark` by default. Build the diagnostic
+image (raw registers plus repeated-burst and STOP-separated byte comparisons)
+with:
+
+```text
+pio run -e rt_spark_ap3216c_debug
+```
+
+The image is `.pio/build/rt_spark_ap3216c_debug/firmware.bin`. It is built only;
+upload it manually when ready to collect the USART1 log.
+
 No upload is performed as part of this implementation. The AHT21 Stage B and
 I2C2 sensor drivers/tasks remain unverified on hardware until the user flashes
 and checks the board.

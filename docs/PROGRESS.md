@@ -362,3 +362,8 @@ Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bu
   rt_spark       SUCCESS   00:00:02.013
   ========================= 1 succeeded in 00:00:02.013 =========================
   ```
+
+## AP3216C raw-read diagnostics (written, not tested on board)
+- Added `AP3216C_DEBUG_MODE` (default `AP3216C_DEBUG_OFF`) and the opt-in `rt_spark_ap3216c_debug` environment. Its full diagnostic mode logs system register 0x00, interrupt status 0x01 before/after the sample, and raw bytes 0x0A..0x0F. It also compares two consecutive six-byte burst reads with six individual register reads using repeated-start and six STOP-separated reads. Sensor decoding is unchanged.
+- Datasheet notes: the 0x0A..0x0F map and flag bits are in the [AP3216C Rev0.86 register map, page 12](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=12); normal mode 0x03 takes about 112.5 ms in aggregate ([page 14](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=14)); reading low data latches the matching high byte ([pages 16–17](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=16)); and the documented combined read uses a repeated START ([page 10](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=10)). The datasheet does not explicitly promise sequential register auto-increment for a multi-byte read.
+- `pio test -e native`: 15/15 tests passed. `pio run -e rt_spark`: succeeded (RAM 33648/131072 bytes, flash 23372/1048576 bytes). `pio run -e rt_spark_ap3216c_debug`: succeeded (RAM 33648/131072 bytes, flash 25668/1048576 bytes). No upload; the diagnostic image is not yet tested on the board.
