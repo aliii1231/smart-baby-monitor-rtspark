@@ -23,14 +23,17 @@ HAL_StatusTypeDef HAL_InitTick(uint32_t tick_priority)
         return HAL_ERROR;
     }
 
-    HAL_NVIC_SetPriority(TIM6_DAC_IRQn, tick_priority, 0U);
+    /* Priority 6 is below the FreeRTOS syscall ceiling (priority 5), and this
+     * HAL-only tick handler never calls FreeRTOS APIs. */
+    HAL_NVIC_SetPriority(TIM6_DAC_IRQn, TICK_INT_PRIORITY, 0U);
     HAL_NVIC_EnableIRQ(TIM6_DAC_IRQn);
     if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
     {
         return HAL_ERROR;
     }
 
-    uwTickPrio = tick_priority;
+    (void)tick_priority;
+    uwTickPrio = TICK_INT_PRIORITY;
     return HAL_OK;
 }
 

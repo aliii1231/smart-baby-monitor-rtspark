@@ -6,11 +6,49 @@ Stage 2 (FreeRTOS)
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
 |---|---|---|
-| Firmware/build setup | works on board (user-verified) | Stage 1 flashed and verified by the user; SYSCLK, USART1 logging, TIM6 uptime, and PF12 red LED behavior confirmed. |
+| Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
+| Stage 2 FreeRTOS | in progress | FreeRTOS V10.3.1 kernel, Cortex-M4F port, heap_4, RTOS hooks, and LED/log tasks added; `pio run -e rt_spark` succeeded. Not flashed or tested on hardware. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
-## Last session summary
+## Stage 2 implementation session
+- What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
+- Command: `pio run -e rt_spark` (no upload).
+- Actual result, last 30 lines:
+  ```text
+  Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_usart.o
+  Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_usb.o
+  Compiling .pio\build\rt_spark\FrameworkHALDriver\Src\stm32f4xx_ll_utils.o
+  Compiling .pio\build\rt_spark\src\app_tasks.o
+  Compiling .pio\build\rt_spark\src\clock_config.o
+  Compiling .pio\build\rt_spark\src\main.o
+  Compiling .pio\build\rt_spark\src\stm32f4xx_it.o
+  Compiling .pio\build\rt_spark\src\usart1_log.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\croutine.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\event_groups.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\list.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\portable\GCC\ARM_CM4F\port.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\portable\MemMang\heap_4.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\queue.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\stream_buffer.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\tasks.o
+  Compiling .pio\build\rt_spark\liba1a\FreeRTOS-Kernel\timers.o
+  Compiling .pio\build\rt_spark\FrameworkCMSISDevice\gcc\startup_stm32f407xx.o
+  Compiling .pio\build\rt_spark\FrameworkCMSISDevice\system_stm32f4xx.o
+  Archiving .pio\build\rt_spark\libFrameworkCMSISDevice.a
+  Indexing .pio\build\rt_spark\libFrameworkCMSISDevice.a
+  Archiving .pio\build\rt_spark\liba1a\libFreeRTOS-Kernel.a
+  Indexing .pio\build\rt_spark\liba1a\libFreeRTOS-Kernel.a
+  Linking .pio\build\rt_spark\firmware.elf
+  Checking size .pio\build\rt_spark\firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [=         ]  13.0% (used 17024 bytes from 131072 bytes)
+  Flash: [          ]   1.4% (used 15076 bytes from 1048576 bytes)
+  Building .pio\build\rt_spark\firmware.bin
+  ========================= [SUCCESS] Took 5.71 seconds =========================
+  ```
+
+## Stage 1 bring-up session summary
 - What changed (files added/modified): Added `platformio.ini`, `board/rt_spark_f407zg.json`, `include/stm32f4xx_hal_conf.h`, `include/clock_config.h`, `include/usart1_log.h`, `src/clock_config.c`, `src/stm32f4xx_it.c`, `src/usart1_log.c`, and `src/main.c`; updated `README.md` and this file.
 - Commands I ran or you asked me to run: `C:\Users\Lenovo\.platformio\penv\Scripts\pio.exe run -e rt_spark` (twice; the first attempt reported missing `url` and `vendor` in the custom board JSON, which were added before the successful build).
 - Actual results (paste real build/flash/serial output, do not summarize or invent):
@@ -67,7 +105,7 @@ Stage 2 (FreeRTOS)
 - Remaining assumptions: schematic values and untested peripheral mappings match this board; the Wi-Fi module remains assumed RW007 per schematic.
 
 ## Open questions / blockers
-- Open bug: RCC_CSR reset flags are printed without being cleared, so `0x1E000000` (several flags set at once) does not show the true reset cause. Clear the flags after capturing them in a future firmware change.
+- Stage 1 reset-flag bug was that RCC_CSR flags were printed without being cleared, so `0x1E000000` (several flags set at once) did not show the true reset cause. Stage 2 code now decodes POR, PIN, SFT, IWDG, WWDG, BOR and LPWR flags by name and clears them after capture; this reset reporting has not yet been verified on hardware.
 - Three non-fatal unused-parameter warnings originate in the cached STM32CubeF4 HAL flash-extension source.
 - Wi-Fi module identity and behavior are still unconfirmed.
 
@@ -82,4 +120,4 @@ Stage 2 (FreeRTOS)
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Proceed with Stage 2 (FreeRTOS).
+After the user flashes Stage 2, verify the FreeRTOS LED cadence and USART1 task/heap/stack logs on the board; do not mark Stage 2 hardware behavior verified until confirmed by the user.

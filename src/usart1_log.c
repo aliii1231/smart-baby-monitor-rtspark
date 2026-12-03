@@ -1,11 +1,18 @@
 #include "usart1_log.h"
 #include "clock_config.h"
 #include "stm32f4xx_hal.h"
+#include "task.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 
 static UART_HandleTypeDef huart1;
+static SemaphoreHandle_t log_mutex;
+
+void USART1_Log_SetMutex(SemaphoreHandle_t mutex)
+{
+    log_mutex = mutex;
+}
 
 void USART1_Log_Init(void)
 {
@@ -54,5 +61,21 @@ void USART1_Log(const char *format, ...)
 
     buffer[length++] = '\r';
     buffer[length++] = '\n';
+
+    BaseType_t mutex_taken = pdFALSE;
+    if ((log_mutex != NULL) &&
+        (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING))
+    {
+        if (xSemaphoreTake(log_mutex, portMAX_DELAY) != pdTRUE)
+        {
+            return;
+        }
+        mutex_taken = pdTRUE;
+    }
+
     (void)HAL_UART_Transmit(&huart1, (uint8_t *)buffer, (uint16_t)length, HAL_MAX_DELAY);
+    if (mutex_taken == pdTRUE)
+    {
+        (void)xSemaphoreGive(log_mutex);
+    }
 }
