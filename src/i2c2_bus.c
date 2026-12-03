@@ -11,6 +11,7 @@
 
 static I2C_HandleTypeDef i2c2;
 static SemaphoreHandle_t i2c2_mutex;
+static uint8_t i2c2_initialized;
 
 static void DelayUs(uint32_t us)
 {
@@ -129,6 +130,10 @@ static I2C2_BusStatus MapHAL(HAL_StatusTypeDef status)
 
 void I2C2_BusInit(void)
 {
+    if (i2c2_initialized != 0U)
+    {
+        return;
+    }
     if (i2c2_mutex == NULL)
     {
         i2c2_mutex = xSemaphoreCreateMutex();
@@ -142,6 +147,7 @@ void I2C2_BusInit(void)
     {
         Error_Handler();
     }
+    i2c2_initialized = 1U;
 }
 
 static I2C2_BusStatus Transfer(uint8_t address7, uint8_t reg,

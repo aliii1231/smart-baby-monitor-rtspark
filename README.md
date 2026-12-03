@@ -1,6 +1,6 @@
 # smart-baby-monitor-rtspark
 
-## Current stage: Phase 2 sensors, Stage 2 (I2C2 AP3216C + ICM-20608-G)
+## Current stage: Phase 3 audio, Stage A (I2S3 and ES8388 bring-up)
 
 Target: RT-Spark (Spark-1), STM32F407ZGT6, built with PlatformIO and STM32Cube
 HAL. FreeRTOS Kernel V10.3.1 is vendored under `lib/FreeRTOS-Kernel/` from the
@@ -21,6 +21,17 @@ board only. AP3216C proximity is a local obstruction/placement indication and
 does not indicate infant presence. Missing devices, bus errors, invalid sensor
 data, and AP3216C IR overflow are reported as faults; invalid ALS/proximity
 values are not presented as normal readings.
+
+Phase 3 Stage A adds I2S3 master clock generation with I2S3ext circular DMA
+receive and ES8388 ADC-only initialization. It is written, not tested on the
+board. The PLLI2S setup targets 16 kHz; its calculated rate is 16000.601 Hz
+(about +37.6 ppm, excluding HSE crystal tolerance). The ADC is configured for
+differential LINPUT1-RINPUT1, +24 dB PGA, 0 dB digital volume, 16-bit I2S,
+256x MCLK and shared LRCK. Register writes are read back; mismatches are
+reported as AUDIO_FAULT. Audio DMA callback notifications feed a priority-3
+task, which sends once-per-second statistics to the log task. It does not
+compute audio features or store/stream audio on the board. The HAL-free
+`audio_features` module is currently exercised only by native tests.
 
 ## Stage 2 structure
 
@@ -58,6 +69,19 @@ values are not presented as normal readings.
   `test/test_sensor_math`.
 - `src/i2c2_sensor_task.c`: 100 ms ICM polling, AP3216C read every fifth
   cycle, 500 ms timestamped records, latched board motion, and drop counting.
+- `src/audio_capture.c`: I2S3 master TX clock generation, I2S3ext RX on
+  circular DMA, AF6/AF7 pin setup, and half/full callback notifications.
+  The TX DMA ring is silent data used only to clock the codec; received audio
+  stays in normal SRAM in two 160-frame stereo halves (1280 B total RX).
+- `src/es8388.c`: ADC-only ES8388 setup over the shared I2C2 mutex, with
+  readback verification for every register write. No MICBIAS is enabled; the
+  board schematic supplies microphone bias externally.
+- `src/audio_task.c`: priority-3 DMA consumer, first-500-ms settling discard,
+  once-per-second callback/overrun/sample-rate/channel-extrema/heap/stack
+  records sent to the log task. It never writes to USART1 directly.
+- `src/audio_features.c`: HAL-free integer peak, RMS, DC mean and clipping
+  analysis. It is covered by `test/test_audio_features` and is not used by
+  board firmware in Stage A.
 
 PlatformIO packages are pinned in `platformio.ini`:
 
@@ -81,12 +105,13 @@ Open the USART1 log at 115200 baud with:
 pio device monitor -e rt_spark
 ```
 
-Run the hardware-independent AHT21 and sensor-math tests on the host with:
+Run the hardware-independent AHT21, sensor-math and audio-feature tests on the
+host with:
 
 ```text
 pio test -e native
 ```
 
-No upload is performed as part of this implementation. The AHT21 Stage B and
-I2C2 sensor drivers/tasks remain unverified on hardware until the user flashes
-and checks the board.
+No upload is performed as part of this implementation. Phase 3 Stage A, the
+AHT21 Stage B and I2C2 sensor drivers/tasks remain unverified on hardware
+until the user flashes and checks the board.

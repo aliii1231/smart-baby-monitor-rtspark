@@ -1,7 +1,7 @@
 # Project Progress
 
 ## Current phase
-Phase 2 sensors
+Phase 3 audio
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
@@ -11,8 +11,26 @@ Phase 2 sensors
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
 | Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
 | Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | Corrected AP3216C raw-register decoding; all 15 native tests and firmware build pass; not flashed or tested on hardware. |
+| Phase 3 Stage A I2S3 + ES8388 bring-up | written, not tested on board | I2S3 master clocks and I2S3ext circular DMA start before ES8388 ADC setup; register writes are read back. Native audio-feature tests and firmware build pass; not flashed or tested on hardware. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
+
+## Phase 3 Stage A audio bring-up
+- I2S3 master TX generates clocks at a calculated 16000.601 Hz (+37.6 ppm
+  relative to 16 kHz, excluding HSE tolerance); I2S3ext receives microphone
+  data through circular DMA. DMA1 Stream 2 Channel 2 and Stream 5 Channel 0
+  use priority 6, which is below the FreeRTOS syscall threshold for safe ISR
+  notifications. I2S3 starts before ES8388 initialization.
+- ES8388 is configured as an ADC-only slave: differential LINPUT1-RINPUT1,
+  +24 dB PGA, 0 dB ADC digital volume, 16-bit I2S, 256x MCLK, and shared
+  LRCK. Every register write is read back; mismatches produce AUDIO_FAULT.
+  Microphone bias is supplied externally by the board schematic.
+- The DMA buffers occupy 2560 B total in normal SRAM (1280 B each for RX and
+  silent TX clock data). The audio task discards the first 500 ms after codec
+  setup and queues one-second status, callback, overrun, sample-rate,
+  per-channel min/max, heap, and stack records for the log task. HAL-free
+  feature calculations are tested natively but not run on the board.
+- Status: written, not tested on board; no upload performed.
 
 ## Stage 2 implementation session
 - What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
