@@ -1,6 +1,12 @@
 #include "app_tasks.h"
+#include "audio_task.h"
+#include "es8388.h"
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+#include "audio_wav.h"
+#endif
 #include "clock_config.h"
 #include "aht21_frame.h"
+#include "i2c2_bus.h"
 #include "i2c2_sensor_task.h"
 #include "stm32f4xx_hal.h"
 #include "sensor_task.h"
@@ -15,9 +21,22 @@
 #define LOG_QUEUE_LENGTH      8U
 #define LOG_MESSAGE_LENGTH    128U
 
+#ifndef AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
+#define AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH 0
+#endif
+#ifndef AUDIO_WAV_DUMP
+#define AUDIO_WAV_DUMP 0
+#endif
+
 static QueueHandle_t log_queue;
 static QueueHandle_t sensor_queue;
 static QueueHandle_t i2c2_sensor_queue;
+static QueueHandle_t audio_stats_queue;
+static QueueHandle_t audio_verify_queue;
+#if AUDIO_WAV_DUMP
+static QueueHandle_t audio_wav_queue;
+#endif
+static AudioTaskContext audio_task_context;
 static TaskHandle_t led_task_handle;
 static TaskHandle_t log_task_handle;
 static char reset_cause[LOG_MESSAGE_LENGTH] = "unknown";
@@ -104,6 +123,114 @@ static void LogI2C2SensorRecord(const I2C2SensorRecord *record)
                (unsigned long)I2C2Sensor_DroppedRecords());
 }
 
+static void LogAudioStats(const AudioStatsRecord *record)
+{
+    if (record->state == AUDIO_STATE_WARNING)
+    {
+        USART1_Log("Audio state=WARNING verify_mismatches=%u DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
+                   (unsigned)record->verify_mismatches,
+                   (unsigned long)record->half_callbacks,
+                   (unsigned long)record->full_callbacks,
+                   (unsigned long)record->overruns,
+                   (unsigned long)(record->sample_rate_millihz / 1000U),
+                   (unsigned long)(record->sample_rate_millihz % 1000U),
+                   (int)record->left_min, (int)record->left_max,
+                   (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
+                   (unsigned long)record->heap_free,
+                   (unsigned long)record->heap_min,
+                   (unsigned long)record->stack_high_water);
+    }
+    else if (record->state == AUDIO_STATE_FAULT)
+    {
+        USART1_Log("Audio state=%s reg=0x%02X expected=0x%02X actual=0x%02X DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
+                   AudioStateName(record->state), (unsigned)record->fault_reg,
+                   (unsigned)record->fault_expected,
+                   (unsigned)record->fault_actual,
+                   (unsigned long)record->half_callbacks,
+                   (unsigned long)record->full_callbacks,
+                   (unsigned long)record->overruns,
+                   (unsigned long)(record->sample_rate_millihz / 1000U),
+                   (unsigned long)(record->sample_rate_millihz % 1000U),
+                   (int)record->left_min, (int)record->left_max,
+                   (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
+                   (unsigned long)record->heap_free,
+                   (unsigned long)record->heap_min,
+                   (unsigned long)record->stack_high_water);
+    }
+    else
+    {
+        USART1_Log("Audio state=%s DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
+                   AudioStateName(record->state),
+                   (unsigned long)record->half_callbacks,
+                   (unsigned long)record->full_callbacks,
+                   (unsigned long)record->overruns,
+                   (unsigned long)(record->sample_rate_millihz / 1000U),
+                   (unsigned long)(record->sample_rate_millihz % 1000U),
+                   (int)record->left_min, (int)record->left_max,
+                   (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
+                   (unsigned long)record->heap_free,
+                   (unsigned long)record->heap_min,
+                   (unsigned long)record->stack_high_water);
+    }
+}
+
+static void LogES8388Verification(const ES8388_VerificationReport *report)
+{
+    USART1_Log("ES8388 register verify table: reg written read mask match");
+    for (uint8_t i = 0U; i < report->count; ++i)
+    {
+        const ES8388_VerificationRow *row = &report->rows[i];
+        USART1_Log("ES8388 0x%02X 0x%02X 0x%02X 0x%02X %s%s",
+                   (unsigned)row->reg, (unsigned)row->written,
+                   (unsigned)row->read_back, (unsigned)row->compare_mask,
+                   (row->match != 0U) ? "yes" : "no",
+                   (row->bus_status == I2C2_BUS_OK) ? "" : " (I2C error)");
+    }
+
+    if ((report->mismatch_count != 0U) || (report->io_error_count != 0U))
+    {
+#if AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
+        if ((report->mismatch_count != 0U) &&
+            (report->io_error_count == 0U))
+        {
+            USART1_Log("WARNING: ES8388 readback mismatch; debug mode continues capture");
+        }
+        else
+        {
+            USART1_Log("AUDIO_FAULT: ES8388 I2C read/write error count=%u",
+                       (unsigned)report->io_error_count);
+        }
+#else
+        USART1_Log("AUDIO_FAULT: ES8388 verification mismatches=%u I2C errors=%u",
+                   (unsigned)report->mismatch_count,
+                   (unsigned)report->io_error_count);
+#endif
+    }
+}
+
+#if AUDIO_WAV_DUMP
+static void LogWavClip(const AudioWavClip *clip)
+{
+    if (USART1_SendWavPcm16Mono(clip->samples, clip->sample_count) == 0U)
+    {
+        USART1_Log("WAV transfer failed");
+    }
+    AudioWav_Release();
+}
+#endif
+
 void AppTasks_SetResetCause(const char *cause)
 {
     if (cause == NULL)
@@ -157,6 +284,15 @@ static void LogTask(void *argument)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1000U));
 
+#if AUDIO_WAV_DUMP
+        AudioWavClip wav_clip;
+        if (xQueueReceive(audio_wav_queue, &wav_clip, 0U) == pdPASS)
+        {
+            /* This log task owns USART1 for the full framed binary transfer. */
+            LogWavClip(&wav_clip);
+        }
+#endif
+
         while (xQueueReceive(log_queue, queued_message, 0U) == pdPASS)
         {
             USART1_Log("%s", queued_message);
@@ -170,6 +306,16 @@ static void LogTask(void *argument)
         while (xQueueReceive(i2c2_sensor_queue, &i2c2_record, 0U) == pdPASS)
         {
             LogI2C2SensorRecord(&i2c2_record);
+        }
+        ES8388_VerificationReport verify_report;
+        while (xQueueReceive(audio_verify_queue, &verify_report, 0U) == pdPASS)
+        {
+            LogES8388Verification(&verify_report);
+        }
+        AudioStatsRecord audio_record;
+        while (xQueueReceive(audio_stats_queue, &audio_record, 0U) == pdPASS)
+        {
+            LogAudioStats(&audio_record);
         }
 
         const TickType_t uptime_ticks = xTaskGetTickCount();
@@ -192,6 +338,7 @@ static void LogTask(void *argument)
 void AppTasks_Start(void)
 {
     Swi2c_Init();
+    I2C2_BusInit();
 
     SemaphoreHandle_t log_mutex = xSemaphoreCreateMutex();
     if (log_mutex == NULL)
@@ -219,6 +366,26 @@ void AppTasks_Start(void)
         USART1_Log("I2C2 sensor queue creation failed");
         Error_Handler();
     }
+    audio_stats_queue = xQueueCreate(4U, sizeof(AudioStatsRecord));
+    if (audio_stats_queue == NULL)
+    {
+        Error_Handler();
+    }
+    audio_verify_queue = xQueueCreate(1U, sizeof(ES8388_VerificationReport));
+    if (audio_verify_queue == NULL)
+    {
+        Error_Handler();
+    }
+    audio_task_context.stats_queue = audio_stats_queue;
+    audio_task_context.verify_queue = audio_verify_queue;
+#if AUDIO_WAV_DUMP
+    audio_wav_queue = xQueueCreate(1U, sizeof(AudioWavClip));
+    if (audio_wav_queue == NULL)
+    {
+        Error_Handler();
+    }
+    audio_task_context.wav_queue = audio_wav_queue;
+#endif
 
     if (xTaskCreate(LedTask, "LED", LED_TASK_STACK_WORDS, NULL, 2U,
                     &led_task_handle) != pdPASS)
@@ -237,6 +404,11 @@ void AppTasks_Start(void)
     }
     if (xTaskCreate(I2C2SensorTask, "I2C2Sensor", 384U,
                     i2c2_sensor_queue, 1U, NULL) != pdPASS)
+    {
+        Error_Handler();
+    }
+    if (xTaskCreate(AudioTask, "Audio", 512U, &audio_task_context, 3U,
+                    NULL) != pdPASS)
     {
         Error_Handler();
     }

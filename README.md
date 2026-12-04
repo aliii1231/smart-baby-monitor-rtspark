@@ -1,6 +1,6 @@
-# smart-baby-monitor-rtspark
+﻿# smart-baby-monitor-rtspark
 
-## Current stage: Phase 2 sensors, Stage 2 (I2C2 AP3216C + ICM-20608-G)
+## Current stage: Phase 3 audio, Stage B (features and opt-in WAV dump)
 
 Target: RT-Spark (Spark-1), STM32F407ZGT6, built with PlatformIO and STM32Cube
 HAL. FreeRTOS Kernel V10.3.1 is vendored under `lib/FreeRTOS-Kernel/` from the
@@ -22,7 +22,23 @@ does not indicate infant presence. Missing devices, bus errors, invalid sensor
 data, and AP3216C IR overflow are reported as faults; invalid ALS/proximity
 values are not presented as normal readings.
 
-## Stage 2 structure
+Phase 3 Stage A was verified by the user on the board: ES8388 READY, 50 half
+and 50 full DMA callbacks/s, no overruns and Fs=16000.600 Hz. The quiet floor
+was about +/-100 counts, claps reached +/-6000 and R was an inverted copy of L.
+The PLLI2S calculated rate is 16000.601 Hz (+37.6 ppm before HSE tolerance).
+
+Stage B is written, not tested on board. It computes once-per-second left
+channel DC mean, peak and RMS after DC removal, and clip count incrementally
+from the 10 ms DMA halves. Both channel min/max remain in the log. In the
+separate `rt_spark_audio_wav` image only, a debounced active-low RIGHT button
+(PC4) starts exactly one second of left-channel PCM16 capture. The fixed
+32,000-byte buffer is static normal SRAM. USART1 pauses ordinary output for
+`WAVBEGIN 32000`, the raw bytes, then `WAVEND`; the PC tool writes a WAV file.
+The WAV feature is opt-in at build time, manual, limited to one second per
+press, and never continuously records. Captured clips stay on the user's PC;
+the repository's `data/` directory is git-ignored.
+
+## Firmware structure
 
 - `src/main.c`: clock and GPIO setup, decoded reset-cause logging, then starts
   the FreeRTOS application. Reset flags are cleared after they are captured.
@@ -58,6 +74,26 @@ values are not presented as normal readings.
   `test/test_sensor_math`.
 - `src/i2c2_sensor_task.c`: 100 ms ICM polling, AP3216C read every fifth
   cycle, 500 ms timestamped records, latched board motion, and drop counting.
+- `src/audio_capture.c`: I2S3 master TX clock generation, I2S3ext RX on
+  circular DMA, AF6/AF7 pin setup, and half/full callback notifications.
+  The TX DMA ring is silent data used only to clock the codec; received audio
+  stays in normal SRAM in two 160-frame stereo halves (1280 B total RX).
+- `src/es8388.c`: ADC-only ES8388 setup over the shared I2C2 mutex, with
+  readback verification for every register write. No MICBIAS is enabled; the
+  board schematic supplies microphone bias externally.
+- `src/audio_task.c`: priority-3 DMA consumer, first-500-ms settling discard,
+  once-per-second callback/overrun/sample-rate/channel-extrema/heap/stack
+  records sent to the log task. It never writes to USART1 directly.
+- `src/audio_features.c`: HAL-free integer peak, RMS, DC mean and clipping
+  analysis plus an incremental accumulator used by the audio task. Covered by
+  `test/test_audio_features`.
+- `src/wav_header.c`: HAL-free 44-byte mono PCM16/16 kHz WAV header builder,
+  checked against Python's `wave` module in `test/test_wav_header`.
+- `src/audio_wav.c`: compiled only with `AUDIO_WAV_DUMP` in
+  `rt_spark_audio_wav`; debounces PC4, captures exactly 16,000 left samples in
+  a static buffer, and queues the finished clip for the log task.
+- `tools/capture_wav.py`: receives the framed PCM over USART1 and writes
+  `data/audio/<label>_<timestamp>.wav` on the PC.
 
 PlatformIO packages are pinned in `platformio.ini`:
 
@@ -81,7 +117,8 @@ Open the USART1 log at 115200 baud with:
 pio device monitor -e rt_spark
 ```
 
-Run the hardware-independent AHT21 and sensor-math tests on the host with:
+Run the hardware-independent AHT21, sensor-math and audio-feature tests on the
+host with:
 
 ```text
 pio test -e native
@@ -101,3 +138,28 @@ upload it manually when ready to collect the USART1 log.
 No upload is performed as part of this implementation. The AHT21 Stage B and
 I2C2 sensor drivers/tasks remain unverified on hardware until the user flashes
 and checks the board.
+To build the separate audio diagnostic image, which continues capture after
+ES8388 register readback mismatches and reports a warning, use:
+
+```text
+pio run -e rt_spark_audio_debug
+```
+
+Build the WAV-enabled image with `pio run -e rt_spark_audio_wav`. It requests
+921600 baud using the `USART1_BAUD_RATE` build flag. With the 84 MHz USART1
+clock, HAL programs BRR=91, yielding about 923076.9 baud (+0.1603% error).
+The 115200 baud release fallback yields about 115226.3 baud (+0.0229%).
+
+Install the PC receiver dependency with `pip install pyserial`. Close the
+PlatformIO serial monitor, then start the receiver before pressing RIGHT:
+
+```text
+python tools/capture_wav.py --port COM5 --baud 921600 --label clap
+```
+
+The capture is manual, opt-in at build time, and bounded to one second. Raw
+clips are transferred only to the user's PC and are not retained in the repo.
+
+No upload is performed as part of this implementation. Stage B features and
+WAV capture are not yet tested on hardware. The AHT21 Stage B and I2C2 sensor
+drivers/tasks also remain unverified on hardware.

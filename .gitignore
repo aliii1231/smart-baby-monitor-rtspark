@@ -4,4 +4,11 @@
 .vscode/launch.json
 .vscode/ipch
 
+# User-captured audio clips are kept outside version control.
+data/
+
 .vscode/
+
+data/
+
+logs/
