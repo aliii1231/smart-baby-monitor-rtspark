@@ -1,0 +1,241 @@
+LED task started
+I2C2 t=421 ms tilt=3.86 deg a=-68/-15/1022 mg moved_board=0 lux/prox=-- ir=-- ICM=OK AP=INVALID dropped=0
+I2C2 t=912 ms tilt=3.82 deg a=-67/-15/1019 mg moved_board=0 lux=184.32 prox=32 ir=8 ICM=OK AP=OK dropped=0
+ES8388 register verify table: reg written read mask match
+ES8388 0x08 0x00 0x00 0xFF yes
+ES8388 0x02 0xF3 0xF3 0xFF yes
+ES8388 0x2B 0x80 0x80 0xFF yes
+ES8388 0x00 0x05 0x05 0xFF yes
+ES8388 0x01 0x40 0x40 0xFF yes
+ES8388 0x0C 0x0C 0x0C 0xFF yes
+ES8388 0x0D 0x02 0x02 0xFF yes
+ES8388 0x10 0x00 0x00 0xFF yes
+ES8388 0x11 0x00 0x00 0xFF yes
+ES8388 0x0F 0x30 0x20 0xEF yes
+ES8388 0x0A 0xF0 0xF0 0xFF yes
+ES8388 0x0B 0x02 0x02 0xFF yes
+ES8388 0x09 0x88 0x88 0xFF yes
+ES8388 0x03 0x08 0x08 0xFF yes
+ES8388 0x02 0x55 0x55 0xFF yes
+uptime=1079 ticks (1 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.23 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=1412 ms tilt=3.78 deg a=-66/-18/1029 mg moved_board=0 lux=184.32 prox=32 ir=8 ICM=OK AP=OK dropped=0
+I2C2 t=1912 ms tilt=3.78 deg a=-66/-20/1028 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-70..78 R=-82..64 feature_dc=-2 peak=80 rms=17 clips=0 heap=20808/20808 B stack=335 words
+uptime=2050 ticks (2 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=2412 ms tilt=3.56 deg a=-62/-19/1028 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=2912 ms tilt=3.74 deg a=-65/-17/1024 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-57..64 R=-67..54 feature_dc=-2 peak=66 rms=17 clips=0 heap=20808/20808 B stack=335 words
+uptime=3043 ticks (3 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.20 C RH=87.27 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=3412 ms tilt=3.50 deg a=-62/-14/1029 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=3912 ms tilt=3.56 deg a=-62/-18/1028 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-113..122 R=-125..111 feature_dc=-2 peak=124 rms=24 clips=0 heap=20808/20808 B stack=335 words
+uptime=4050 ticks (4 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=4412 ms tilt=3.68 deg a=-65/-13/1027 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=4912 ms tilt=3.62 deg a=-63/-17/1027 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-178..127 R=-132..176 feature_dc=-2 peak=176 rms=31 clips=0 heap=20808/20808 B stack=335 words
+uptime=5044 ticks (5 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.23 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=5412 ms tilt=3.84 deg a=-67/-18/1026 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=5912 ms tilt=3.38 deg a=-59/-17/1027 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-114..110 R=-115..108 feature_dc=-2 peak=112 rms=24 clips=0 heap=20808/20808 B stack=326 words
+uptime=6050 ticks (6 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=6412 ms tilt=3.64 deg a=-63/-18/1023 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=6912 ms tilt=3.84 deg a=-67/-18/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=51 overrun=0 Fs=16000.600 Hz L=-127..111 R=-114..123 feature_dc=-2 peak=125 rms=28 clips=0 heap=20808/20808 B stack=326 words
+uptime=7044 ticks (7 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.24 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=7412 ms tilt=3.78 deg a=-66/-17/1026 mg moved_board=0 lux=184.32 prox=32 ir=8 ICM=OK AP=OK dropped=0
+I2C2 t=7912 ms tilt=3.62 deg a=-64/-14/1027 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-142..116 R=-122..136 feature_dc=-2 peak=140 rms=32 clips=0 heap=20808/20808 B stack=326 words
+uptime=8050 ticks (8 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=8412 ms tilt=3.38 deg a=-60/-15/1025 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=8912 ms tilt=3.58 deg a=-63/-15/1022 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-141..105 R=-112..139 feature_dc=-2 peak=139 rms=26 clips=0 heap=20808/20808 B stack=326 words
+uptime=9044 ticks (9 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.21 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=9412 ms tilt=3.74 deg a=-66/-16/1031 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=9912 ms tilt=3.74 deg a=-65/-18/1030 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-91..90 R=-97..86 feature_dc=-2 peak=92 rms=24 clips=0 heap=20808/20808 B stack=326 words
+uptime=10049 ticks (10 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=10412 ms tilt=3.74 deg a=-65/-17/1026 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+I2C2 t=10912 ms tilt=3.58 deg a=-62/-16/1021 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-115..103 R=-105..112 feature_dc=-2 peak=113 rms=25 clips=0 heap=20808/20808 B stack=326 words
+uptime=11044 ticks (11 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.18 C RH=87.27 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=11412 ms tilt=3.56 deg a=-62/-19/1025 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=11912 ms tilt=4.28 deg a=-78/12/1043 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-85..75 R=-80..82 feature_dc=-2 peak=83 rms=20 clips=0 heap=20808/20808 B stack=326 words
+uptime=12050 ticks (12 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=12412 ms tilt=4.14 deg a=-72/-17/1007 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+I2C2 t=12912 ms tilt=3.08 deg a=-55/-6/1022 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-96..93 R=-99..90 feature_dc=-2 peak=95 rms=23 clips=0 heap=20808/20808 B stack=326 words
+uptime=13043 ticks (13 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.20 C RH=87.28 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=13412 ms tilt=3.40 deg a=-61/-11/1021 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=13912 ms tilt=3.78 deg a=-67/-14/1028 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-95..84 R=-89..90 feature_dc=-2 peak=93 rms=21 clips=0 heap=20808/20808 B stack=326 words
+uptime=14050 ticks (14 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=14412 ms tilt=3.68 deg a=-65/-13/1030 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=14912 ms tilt=3.62 deg a=-63/-16/1024 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-88..88 R=-90..85 feature_dc=-2 peak=90 rms=19 clips=0 heap=20808/20808 B stack=326 words
+uptime=15044 ticks (15 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.21 C RH=87.42 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=15412 ms tilt=3.40 deg a=-60/-13/1022 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=15912 ms tilt=3.78 deg a=-66/-18/1027 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-129..112 R=-111..123 feature_dc=-2 peak=127 rms=23 clips=0 heap=20808/20808 B stack=326 words
+uptime=16050 ticks (16 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=16412 ms tilt=3.58 deg a=-62/-16/1022 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+I2C2 t=16912 ms tilt=3.76 deg a=-66/-13/1022 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-226..168 R=-175..221 feature_dc=-2 peak=224 rms=41 clips=0 heap=20808/20808 B stack=326 words
+uptime=17044 ticks (17 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.21 C RH=87.41 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=17412 ms tilt=3.68 deg a=-64/-18/1024 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=17912 ms tilt=3.68 deg a=-65/-14/1029 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-152..127 R=-133..146 feature_dc=-2 peak=150 rms=27 clips=0 heap=20808/20808 B stack=326 words
+uptime=18050 ticks (18 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=18412 ms tilt=3.56 deg a=-62/-17/1027 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=18912 ms tilt=3.84 deg a=-67/-18/1027 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-69..68 R=-72..63 feature_dc=-2 peak=70 rms=16 clips=0 heap=20808/20808 B stack=326 words
+uptime=19044 ticks (19 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.35 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=19412 ms tilt=3.44 deg a=-60/-18/1025 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=19912 ms tilt=3.74 deg a=-65/-17/1027 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-106..97 R=-102..103 feature_dc=-2 peak=104 rms=18 clips=0 heap=20808/20808 B stack=326 words
+uptime=20050 ticks (20 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=20412 ms tilt=3.72 deg a=-64/-17/1018 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=20912 ms tilt=3.44 deg a=-62/-11/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-139..105 R=-111..134 feature_dc=-2 peak=137 rms=28 clips=0 heap=20808/20808 B stack=326 words
+uptime=21044 ticks (21 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.17 C RH=87.36 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=21412 ms tilt=3.90 deg a=-66/-24/1027 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+I2C2 t=21912 ms tilt=3.68 deg a=-64/-17/1025 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-133..84 R=-91..129 feature_dc=-2 peak=131 rms=18 clips=0 heap=20808/20808 B stack=326 words
+uptime=22050 ticks (22 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=22412 ms tilt=3.84 deg a=-68/-12/1025 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=22912 ms tilt=3.84 deg a=-67/-19/1024 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-65..67 R=-69..61 feature_dc=-2 peak=69 rms=16 clips=0 heap=20808/20808 B stack=326 words
+uptime=23044 ticks (23 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.18 C RH=87.33 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=23412 ms tilt=3.68 deg a=-64/-19/1025 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=23912 ms tilt=3.58 deg a=-62/-16/1022 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-107..78 R=-84..103 feature_dc=-2 peak=105 rms=18 clips=0 heap=20808/20808 B stack=326 words
+uptime=24050 ticks (24 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=24412 ms tilt=3.66 deg a=-64/-17/1033 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=24912 ms tilt=3.68 deg a=-64/-19/1026 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-91..72 R=-77..87 feature_dc=-2 peak=89 rms=20 clips=0 heap=20808/20808 B stack=326 words
+uptime=25044 ticks (25 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.30 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=25412 ms tilt=3.50 deg a=-62/-14/1027 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=25912 ms tilt=3.22 deg a=-57/-13/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-15334..14178 R=-14172..15318 feature_dc=-2 peak=15332 rms=385 clips=0 heap=20808/20808 B stack=326 words
+uptime=26051 ticks (26 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=26412 ms tilt=3.62 deg a=-64/-13/1026 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=26912 ms tilt=3.56 deg a=-63/-13/1024 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-16954..16289 R=-16278..16935 feature_dc=-2 peak=16952 rms=540 clips=0 heap=20808/20808 B stack=326 words
+uptime=27045 ticks (27 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.31 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=27412 ms tilt=3.00 deg a=-53/0/1009 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=27912 ms tilt=3.78 deg a=-67/-16/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-16834..9791 R=-9786..16812 feature_dc=-2 peak=16832 rms=351 clips=0 heap=20808/20808 B stack=326 words
+uptime=28051 ticks (28 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=28412 ms tilt=3.56 deg a=-63/-15/1027 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=28912 ms tilt=3.76 deg a=-66/-16/1020 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-203..148 R=-153..196 feature_dc=-2 peak=201 rms=23 clips=0 heap=20808/20808 B stack=326 words
+uptime=29044 ticks (29 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.31 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=29412 ms tilt=3.56 deg a=-63/-15/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=29912 ms tilt=3.56 deg a=-63/-13/1031 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-31513..21965 R=-21947..31484 feature_dc=-2 peak=31511 rms=577 clips=0 heap=20808/20808 B stack=326 words
+uptime=30051 ticks (30 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=30412 ms tilt=3.62 deg a=-64/-12/1026 mg moved_board=0 lux=184.32 prox=32 ir=8 ICM=OK AP=OK dropped=0
+I2C2 t=30912 ms tilt=3.52 deg a=-61/-18/1022 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-1369..1358 R=-1360..1366 feature_dc=-2 peak=1367 rms=94 clips=0 heap=20808/20808 B stack=326 words
+uptime=31045 ticks (31 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.32 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=31412 ms tilt=3.74 deg a=-66/-15/1027 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=31912 ms tilt=3.56 deg a=-64/-11/1025 mg moved_board=0 lux=0.00 prox=0 ir=0 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-669..465 R=-467..662 feature_dc=-2 peak=667 rms=84 clips=0 heap=20808/20808 B stack=326 words
+uptime=32050 ticks (32 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=32412 ms tilt=3.74 deg a=-66/-12/1025 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=32912 ms tilt=3.54 deg a=-61/-16/1017 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-830..684 R=-688..822 feature_dc=-2 peak=828 rms=222 clips=0 heap=20808/20808 B stack=326 words
+uptime=33044 ticks (33 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.33 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=33412 ms tilt=3.56 deg a=-63/-15/1024 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=33912 ms tilt=3.56 deg a=-57/-30/1031 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=51 full=50 overrun=0 Fs=16000.600 Hz L=-842..531 R=-535..838 feature_dc=-2 peak=840 rms=183 clips=0 heap=20808/20808 B stack=326 words
+uptime=34050 ticks (34 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=34412 ms tilt=3.52 deg a=-62/-12/1022 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=34912 ms tilt=3.60 deg a=-63/-14/1016 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-704..603 R=-606..696 feature_dc=-2 peak=702 rms=124 clips=0 heap=20808/20808 B stack=326 words
+uptime=35044 ticks (35 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.16 C RH=87.32 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=35412 ms tilt=3.48 deg a=-61/-13/1016 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=35912 ms tilt=3.50 deg a=-62/-12/1027 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-542..426 R=-430..536 feature_dc=-2 peak=540 rms=64 clips=0 heap=20808/20808 B stack=326 words
+uptime=36050 ticks (36 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=36412 ms tilt=3.56 deg a=-62/-16/1025 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+I2C2 t=36912 ms tilt=3.68 deg a=-65/-12/1024 mg moved_board=0 lux=185.04 prox=34 ir=10 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-89..82 R=-86..82 feature_dc=-2 peak=87 rms=21 clips=0 heap=20808/20808 B stack=326 words
+uptime=37044 ticks (37 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.16 C RH=87.32 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=37412 ms tilt=3.50 deg a=-61/-17/1031 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=37912 ms tilt=3.62 deg a=-64/-12/1028 mg moved_board=0 lux=0.00 prox=0 ir=0 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-111..98 R=-101..106 feature_dc=-2 peak=109 rms=24 clips=0 heap=20808/20808 B stack=326 words
+uptime=38050 ticks (38 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=38412 ms tilt=3.78 deg a=-66/-18/1024 mg moved_board=0 lux=92.52 prox=17 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=38912 ms tilt=3.68 deg a=-64/-17/1025 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-62..57 R=-62..57 feature_dc=-2 peak=60 rms=16 clips=0 heap=20808/20808 B stack=326 words
+uptime=39043 ticks (39 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.16 C RH=87.35 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=39412 ms tilt=3.64 deg a=-63/-16/1023 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=39912 ms tilt=3.58 deg a=-62/-17/1021 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-95..79 R=-84..92 feature_dc=-2 peak=93 rms=20 clips=0 heap=20808/20808 B stack=326 words
+uptime=40049 ticks (40 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=40412 ms tilt=3.50 deg a=-62/-15/1029 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=40912 ms tilt=3.50 deg a=-62/-13/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-100..92 R=-98..96 feature_dc=-2 peak=98 rms=22 clips=0 heap=20808/20808 B stack=326 words
+uptime=41044 ticks (41 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.14 C RH=87.34 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=41412 ms tilt=3.64 deg a=-64/-12/1022 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+I2C2 t=41912 ms tilt=3.90 deg a=-69/-15/1024 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-142..116 R=-117..140 feature_dc=-2 peak=140 rms=30 clips=0 heap=20808/20808 B stack=326 words
+uptime=42050 ticks (42 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=42412 ms tilt=3.52 deg a=-62/-15/1022 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=42912 ms tilt=3.74 deg a=-66/-13/1025 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-71..68 R=-75..66 feature_dc=-2 peak=70 rms=16 clips=0 heap=20808/20808 B stack=326 words
+uptime=43044 ticks (43 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.30 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=43412 ms tilt=3.72 deg a=-65/-14/1018 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=43912 ms tilt=3.50 deg a=-62/-12/1026 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-66..53 R=-59..63 feature_dc=-2 peak=64 rms=16 clips=0 heap=20808/20808 B stack=326 words
+uptime=44050 ticks (44 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=44412 ms tilt=3.70 deg a=-65/-14/1022 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=44912 ms tilt=3.70 deg a=-65/-15/1023 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-79..70 R=-75..75 feature_dc=-2 peak=77 rms=19 clips=0 heap=20808/20808 B stack=326 words
+uptime=45043 ticks (45 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.14 C RH=87.31 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=45412 ms tilt=3.62 deg a=-64/-15/1026 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=45912 ms tilt=3.62 deg a=-64/-16/1027 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-280..258 R=-262..276 feature_dc=-2 peak=278 rms=39 clips=0 heap=20808/20808 B stack=326 words
+uptime=46050 ticks (46 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=46412 ms tilt=3.62 deg a=-64/-16/1024 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+I2C2 t=46912 ms tilt=3.86 deg a=-68/-16/1023 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-176..94 R=-99..169 feature_dc=-2 peak=174 rms=19 clips=0 heap=20808/20808 B stack=326 words
+uptime=47044 ticks (47 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.15 C RH=87.30 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=47412 ms tilt=3.70 deg a=-63/-20/1020 mg moved_board=0 lux=92.52 prox=17 ir=5 ICM=OK AP=OK dropped=0
+I2C2 t=47912 ms tilt=3.52 deg a=-62/-13/1020 mg moved_board=0 lux=92.16 prox=16 ir=4 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-81..66 R=-70..74 feature_dc=-2 peak=79 rms=18 clips=0 heap=20808/20808 B stack=326 words
+uptime=48050 ticks (48 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+I2C2 t=48412 ms tilt=3.38 deg a=-59/-18/1025 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=48912 ms tilt=3.78 deg a=-67/-16/1025 mg moved_board=0 lux=93.24 prox=19 ir=7 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-89..70 R=-75..82 feature_dc=-2 peak=87 rms=20 clips=0 heap=20808/20808 B stack=326 words
+uptime=49043 ticks (49 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT
+AHT21 T=29.19 C RH=87.40 % status=OK age=0 ms fails=0 dropped=0
+I2C2 t=49412 ms tilt=3.78 deg a=-67/-15/1025 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+I2C2 t=49912 ms tilt=3.90 deg a=-69/-15/1026 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+Audio state=READY DMA half=50 full=50 overrun=0 Fs=16000.600 Hz L=-73..85 R=-86..64 feature_dc=-2 peak=87 rms=19 clips=0 heap=20808/20808 B stack=326 words
+uptime=50049 ticks (50 s) | heap free=20808 B | heap min=20808 B | stack HWM LED=196 words log=220 words | reset=PIN, SFT

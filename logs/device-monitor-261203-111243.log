@@ -1,0 +1,314 @@
+LED task started
+uptime=1001 ticks (1 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+AHT21 T=30.48 C RH=79.53 % status=OK age=0 ms fails=0 dropped=0
+uptime=2006 ticks (2 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+uptime=3000 ticks (3 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+AHT21 T=30.46 C RH=79.47 % status=OK age=0 ms fails=0 dropped=0
+uptime=4006 ticks (4 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+uptime=5000 ticks (5 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+AHT21 T=30.48 C RH=79.46 % status=OK age=0 ms fails=0 dropped=0
+uptime=6006 ticks (6 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+uptime=7000 ticks (7 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+AHT21 T=30.48 C RH=79.57 % status=OK age=0 ms fails=0 dropped=0
+uptime=8006 ticks (8 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+uptime=9000 ticks (9 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN, SFT
+RT-Spark Stage 2 boot | SYSCLK=168000000 Hz | HAL=0x01080500
+Reset cause flags: PIN
+LED task started
+uptime=1001 ticks (1 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.49 C RH=79.68 % status=OK age=0 ms fails=0 dropped=0
+uptime=2006 ticks (2 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=3000 ticks (3 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.96 % status=OK age=0 ms fails=0 dropped=0
+uptime=4006 ticks (4 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=5000 ticks (5 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.52 C RH=80.03 % status=OK age=0 ms fails=0 dropped=0
+uptime=6006 ticks (6 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=7000 ticks (7 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.51 C RH=80.12 % status=OK age=0 ms fails=0 dropped=0
+uptime=8006 ticks (8 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=9000 ticks (9 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.52 C RH=80.09 % status=OK age=0 ms fails=0 dropped=0
+uptime=10006 ticks (10 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=11000 ticks (11 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.51 C RH=79.98 % status=OK age=0 ms fails=0 dropped=0
+uptime=12006 ticks (12 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=13000 ticks (13 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.92 % status=OK age=0 ms fails=0 dropped=0
+uptime=14006 ticks (14 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=15000 ticks (15 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.83 % status=OK age=0 ms fails=0 dropped=0
+uptime=16006 ticks (16 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=17000 ticks (17 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.69 % status=OK age=0 ms fails=0 dropped=0
+uptime=18006 ticks (18 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=19000 ticks (19 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.62 % status=OK age=0 ms fails=0 dropped=0
+uptime=20006 ticks (20 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=21000 ticks (21 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.49 C RH=79.55 % status=OK age=0 ms fails=0 dropped=0
+uptime=22006 ticks (22 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=23000 ticks (23 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.50 C RH=79.51 % status=OK age=0 ms fails=0 dropped=0
+uptime=24006 ticks (24 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=25000 ticks (25 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.51 C RH=79.47 % status=OK age=0 ms fails=0 dropped=0
+uptime=26006 ticks (26 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=27000 ticks (27 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.53 C RH=79.93 % status=OK age=0 ms fails=0 dropped=0
+uptime=28006 ticks (28 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=29000 ticks (29 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.53 C RH=80.09 % status=OK age=0 ms fails=0 dropped=0
+uptime=30006 ticks (30 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=31000 ticks (31 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.52 C RH=80.03 % status=OK age=0 ms fails=0 dropped=0
+uptime=32006 ticks (32 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=33000 ticks (33 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.91 C RH=83.15 % status=OK age=0 ms fails=0 dropped=0
+uptime=34006 ticks (34 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=35000 ticks (35 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.69 C RH=84.39 % status=OK age=0 ms fails=0 dropped=0
+uptime=36006 ticks (36 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=37000 ticks (37 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.67 C RH=84.93 % status=OK age=0 ms fails=0 dropped=0
+uptime=38006 ticks (38 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=39000 ticks (39 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.83 C RH=85.90 % status=OK age=0 ms fails=0 dropped=0
+uptime=40006 ticks (40 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=41000 ticks (41 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.65 C RH=85.25 % status=OK age=0 ms fails=0 dropped=0
+uptime=42006 ticks (42 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=43000 ticks (43 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.67 C RH=84.90 % status=OK age=0 ms fails=0 dropped=0
+uptime=44006 ticks (44 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=45000 ticks (45 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+AHT21 T=30.70 C RH=85.05 % status=OK age=0 ms fails=0 dropped=0
+uptime=46006 ticks (46 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=256 words | reset=PIN
+uptime=47000 ticks (47 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.52 C RH=89.07 % status=OK age=0 ms fails=0 dropped=0
+uptime=48006 ticks (48 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=49000 ticks (49 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.92 C RH=88.97 % status=OK age=0 ms fails=0 dropped=0
+uptime=50006 ticks (50 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=51000 ticks (51 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.81 C RH=88.74 % status=OK age=0 ms fails=0 dropped=0
+uptime=52006 ticks (52 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=53000 ticks (53 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.82 C RH=88.43 % status=OK age=0 ms fails=0 dropped=0
+uptime=54006 ticks (54 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=55000 ticks (55 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.88 C RH=88.62 % status=OK age=0 ms fails=0 dropped=0
+uptime=56006 ticks (56 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=57000 ticks (57 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.79 C RH=87.91 % status=OK age=0 ms fails=0 dropped=0
+uptime=58006 ticks (58 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=59000 ticks (59 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.35 C RH=90.40 % status=OK age=0 ms fails=0 dropped=0
+uptime=60006 ticks (60 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=61000 ticks (61 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.80 C RH=92.60 % status=OK age=0 ms fails=0 dropped=0
+uptime=62006 ticks (62 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=63000 ticks (63 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.47 C RH=93.50 % status=OK age=0 ms fails=0 dropped=0
+uptime=64006 ticks (64 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=65000 ticks (65 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.12 C RH=93.26 % status=OK age=0 ms fails=0 dropped=0
+uptime=66006 ticks (66 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=67000 ticks (67 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.06 C RH=93.28 % status=OK age=0 ms fails=0 dropped=0
+uptime=68006 ticks (68 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=69000 ticks (69 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.98 C RH=92.82 % status=OK age=0 ms fails=0 dropped=0
+uptime=70006 ticks (70 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=71000 ticks (71 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.94 C RH=92.13 % status=OK age=0 ms fails=0 dropped=0
+uptime=72006 ticks (72 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=73000 ticks (73 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.90 C RH=91.31 % status=OK age=0 ms fails=0 dropped=0
+uptime=74006 ticks (74 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=75000 ticks (75 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.90 C RH=90.49 % status=OK age=0 ms fails=0 dropped=0
+uptime=76006 ticks (76 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=77000 ticks (77 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.88 C RH=89.55 % status=OK age=0 ms fails=0 dropped=0
+uptime=78006 ticks (78 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=79000 ticks (79 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.84 C RH=88.46 % status=OK age=0 ms fails=0 dropped=0
+uptime=80006 ticks (80 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=81000 ticks (81 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.85 C RH=87.53 % status=OK age=0 ms fails=0 dropped=0
+uptime=82006 ticks (82 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=83000 ticks (83 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.86 C RH=86.77 % status=OK age=0 ms fails=0 dropped=0
+uptime=84006 ticks (84 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=85000 ticks (85 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.84 C RH=86.03 % status=OK age=0 ms fails=0 dropped=0
+uptime=86006 ticks (86 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=87000 ticks (87 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.91 C RH=86.37 % status=OK age=0 ms fails=0 dropped=0
+uptime=88006 ticks (88 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=89000 ticks (89 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.97 C RH=87.00 % status=OK age=0 ms fails=0 dropped=0
+uptime=90006 ticks (90 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=91000 ticks (91 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.09 C RH=88.58 % status=OK age=0 ms fails=0 dropped=0
+uptime=92006 ticks (92 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=93000 ticks (93 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=30.95 C RH=88.60 % status=OK age=0 ms fails=0 dropped=0
+uptime=94006 ticks (94 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=95000 ticks (95 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.04 C RH=89.08 % status=OK age=0 ms fails=0 dropped=0
+uptime=96006 ticks (96 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=97000 ticks (97 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.08 C RH=89.52 % status=OK age=0 ms fails=0 dropped=0
+uptime=98006 ticks (98 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=99000 ticks (99 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.10 C RH=89.90 % status=OK age=0 ms fails=0 dropped=0
+uptime=100006 ticks (100 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=101000 ticks (101 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.03 C RH=89.11 % status=OK age=0 ms fails=0 dropped=0
+uptime=102006 ticks (102 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=103000 ticks (103 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.02 C RH=88.42 % status=OK age=0 ms fails=0 dropped=0
+uptime=104006 ticks (104 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=105000 ticks (105 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.01 C RH=87.59 % status=OK age=0 ms fails=0 dropped=0
+uptime=106006 ticks (106 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=107000 ticks (107 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+AHT21 T=31.00 C RH=86.60 % status=OK age=0 ms fails=0 dropped=0
+uptime=108006 ticks (108 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=250 words | reset=PIN
+uptime=109000 ticks (109 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.99 C RH=85.61 % status=OK age=0 ms fails=0 dropped=0
+uptime=110006 ticks (110 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=111000 ticks (111 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.96 C RH=84.61 % status=OK age=0 ms fails=0 dropped=0
+uptime=112006 ticks (112 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=113000 ticks (113 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.94 C RH=83.64 % status=OK age=0 ms fails=0 dropped=0
+uptime=114006 ticks (114 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=115000 ticks (115 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.94 C RH=82.97 % status=OK age=0 ms fails=0 dropped=0
+uptime=116006 ticks (116 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=117000 ticks (117 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.97 C RH=82.45 % status=OK age=0 ms fails=0 dropped=0
+uptime=118006 ticks (118 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=119000 ticks (119 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.95 C RH=81.95 % status=OK age=0 ms fails=0 dropped=0
+uptime=120006 ticks (120 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=121000 ticks (121 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.94 C RH=81.43 % status=OK age=0 ms fails=0 dropped=0
+uptime=122006 ticks (122 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=123000 ticks (123 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.96 C RH=81.06 % status=OK age=0 ms fails=0 dropped=0
+uptime=124006 ticks (124 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=125000 ticks (125 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.94 C RH=80.65 % status=OK age=0 ms fails=0 dropped=0
+uptime=126006 ticks (126 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=127000 ticks (127 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.93 C RH=80.25 % status=OK age=0 ms fails=0 dropped=0
+uptime=128006 ticks (128 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=129000 ticks (129 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.90 C RH=79.89 % status=OK age=0 ms fails=0 dropped=0
+uptime=130006 ticks (130 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=131000 ticks (131 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.91 C RH=79.61 % status=OK age=0 ms fails=0 dropped=0
+uptime=132006 ticks (132 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=133000 ticks (133 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.93 C RH=79.37 % status=OK age=0 ms fails=0 dropped=0
+uptime=134006 ticks (134 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=135000 ticks (135 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.90 C RH=79.21 % status=OK age=0 ms fails=0 dropped=0
+uptime=136006 ticks (136 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=137000 ticks (137 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.88 C RH=79.06 % status=OK age=0 ms fails=0 dropped=0
+uptime=138006 ticks (138 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=139000 ticks (139 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.88 C RH=78.90 % status=OK age=0 ms fails=0 dropped=0
+uptime=140006 ticks (140 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=141000 ticks (141 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.85 C RH=78.79 % status=OK age=0 ms fails=0 dropped=0
+uptime=142006 ticks (142 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=143000 ticks (143 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.81 C RH=78.70 % status=OK age=0 ms fails=0 dropped=0
+uptime=144006 ticks (144 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=145000 ticks (145 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.80 C RH=78.59 % status=OK age=0 ms fails=0 dropped=0
+uptime=146006 ticks (146 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=147000 ticks (147 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.81 C RH=78.53 % status=OK age=0 ms fails=0 dropped=0
+uptime=148006 ticks (148 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=149000 ticks (149 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.79 C RH=78.44 % status=OK age=0 ms fails=0 dropped=0
+uptime=150006 ticks (150 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=151000 ticks (151 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.79 C RH=78.41 % status=OK age=0 ms fails=0 dropped=0
+uptime=152006 ticks (152 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=153000 ticks (153 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.77 C RH=78.35 % status=OK age=0 ms fails=0 dropped=0
+uptime=154006 ticks (154 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=155000 ticks (155 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.77 C RH=78.31 % status=OK age=0 ms fails=0 dropped=0
+uptime=156006 ticks (156 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=157000 ticks (157 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.73 C RH=78.24 % status=OK age=0 ms fails=0 dropped=0
+uptime=158006 ticks (158 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=159000 ticks (159 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.73 C RH=78.30 % status=OK age=0 ms fails=0 dropped=0
+uptime=160006 ticks (160 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=161000 ticks (161 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.70 C RH=78.24 % status=OK age=0 ms fails=0 dropped=0
+uptime=162006 ticks (162 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=163000 ticks (163 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.70 C RH=78.25 % status=OK age=0 ms fails=0 dropped=0
+uptime=164006 ticks (164 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=165000 ticks (165 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.70 C RH=78.22 % status=OK age=0 ms fails=0 dropped=0
+uptime=166006 ticks (166 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=167000 ticks (167 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.69 C RH=78.23 % status=OK age=0 ms fails=0 dropped=0
+uptime=168006 ticks (168 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=169000 ticks (169 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.68 C RH=78.21 % status=OK age=0 ms fails=0 dropped=0
+uptime=170006 ticks (170 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=171000 ticks (171 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.71 C RH=78.18 % status=OK age=0 ms fails=0 dropped=0
+uptime=172006 ticks (172 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=173000 ticks (173 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.68 C RH=78.22 % status=OK age=0 ms fails=0 dropped=0
+uptime=174006 ticks (174 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=175000 ticks (175 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.69 C RH=78.18 % status=OK age=0 ms fails=0 dropped=0
+uptime=176006 ticks (176 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=177000 ticks (177 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.66 C RH=78.18 % status=OK age=0 ms fails=0 dropped=0
+uptime=178006 ticks (178 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=179000 ticks (179 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.65 C RH=78.17 % status=OK age=0 ms fails=0 dropped=0
+uptime=180006 ticks (180 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=181000 ticks (181 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.64 C RH=78.23 % status=OK age=0 ms fails=0 dropped=0
+uptime=182006 ticks (182 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=183000 ticks (183 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.68 C RH=78.23 % status=OK age=0 ms fails=0 dropped=0
+uptime=184006 ticks (184 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=185000 ticks (185 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.68 C RH=78.27 % status=OK age=0 ms fails=0 dropped=0
+uptime=186006 ticks (186 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=187000 ticks (187 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.65 C RH=78.27 % status=OK age=0 ms fails=0 dropped=0
+uptime=188006 ticks (188 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=189000 ticks (189 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.67 C RH=78.28 % status=OK age=0 ms fails=0 dropped=0
+uptime=190006 ticks (190 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=191000 ticks (191 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.66 C RH=78.31 % status=OK age=0 ms fails=0 dropped=0
+uptime=192006 ticks (192 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=193000 ticks (193 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.66 C RH=78.35 % status=OK age=0 ms fails=0 dropped=0
+uptime=194006 ticks (194 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=195000 ticks (195 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.67 C RH=78.35 % status=OK age=0 ms fails=0 dropped=0
+uptime=196006 ticks (196 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+uptime=197000 ticks (197 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
+AHT21 T=30.65 C RH=78.34 % status=OK age=0 ms fails=0 dropped=0
+uptime=198006 ticks (198 s) | heap free=9160 B | heap min=9160 B | stack HWM LED=196 words log=248 words | reset=PIN
