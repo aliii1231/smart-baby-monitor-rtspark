@@ -70,6 +70,50 @@ void test_clipped_samples_are_counted(void)
     TEST_ASSERT_EQUAL_UINT32(32768U, features.peak);
 }
 
+void test_incremental_features_remove_dc_before_peak_and_rms(void)
+{
+    const int16_t first_half[] = {100, 200};
+    const int16_t second_half[] = {300, 400};
+    AudioFeatureAccumulator accumulator;
+    AudioFeatures features;
+    AudioFeatureAccumulator_Reset(&accumulator);
+    AudioFeatureAccumulator_Add(&accumulator, first_half, 2U);
+    AudioFeatureAccumulator_Add(&accumulator, second_half, 2U);
+    TEST_ASSERT_EQUAL_UINT8(1U,
+        AudioFeatureAccumulator_Finish(&accumulator, &features));
+    TEST_ASSERT_EQUAL_INT32(250, features.dc_mean);
+    TEST_ASSERT_EQUAL_UINT32(150U, features.peak);
+    /* Python: floor(sqrt(mean((-150,-50,50,150)^2))) = 111. */
+    TEST_ASSERT_EQUAL_UINT32(111U, features.rms);
+    TEST_ASSERT_EQUAL_UINT32(0U, features.clip_count);
+}
+
+void test_incremental_dc_only_window_has_zero_ac_features(void)
+{
+    const int16_t samples[] = {1000, 1000, 1000, 1000};
+    AudioFeatureAccumulator accumulator;
+    AudioFeatures features;
+    AudioFeatureAccumulator_Reset(&accumulator);
+    AudioFeatureAccumulator_Add(&accumulator, samples, 4U);
+    TEST_ASSERT_EQUAL_UINT8(1U,
+        AudioFeatureAccumulator_Finish(&accumulator, &features));
+    TEST_ASSERT_EQUAL_INT32(1000, features.dc_mean);
+    TEST_ASSERT_EQUAL_UINT32(0U, features.peak);
+    TEST_ASSERT_EQUAL_UINT32(0U, features.rms);
+}
+
+void test_incremental_clipping_threshold_is_32700(void)
+{
+    const int16_t samples[] = {32699, -32699, 32700, -32700};
+    AudioFeatureAccumulator accumulator;
+    AudioFeatures features;
+    AudioFeatureAccumulator_Reset(&accumulator);
+    AudioFeatureAccumulator_Add(&accumulator, samples, 4U);
+    TEST_ASSERT_EQUAL_UINT8(1U,
+        AudioFeatureAccumulator_Finish(&accumulator, &features));
+    TEST_ASSERT_EQUAL_UINT32(2U, features.clip_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -79,5 +123,8 @@ int main(void)
     RUN_TEST(test_quadrature_sine_rms_is_a_over_sqrt_two);
     RUN_TEST(test_negative_full_scale_peak_is_safe);
     RUN_TEST(test_clipped_samples_are_counted);
+    RUN_TEST(test_incremental_features_remove_dc_before_peak_and_rms);
+    RUN_TEST(test_incremental_dc_only_window_has_zero_ac_features);
+    RUN_TEST(test_incremental_clipping_threshold_is_32700);
     return UNITY_END();
 }

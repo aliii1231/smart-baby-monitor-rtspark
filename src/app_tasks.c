@@ -1,6 +1,9 @@
 #include "app_tasks.h"
 #include "audio_task.h"
 #include "es8388.h"
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+#include "audio_wav.h"
+#endif
 #include "clock_config.h"
 #include "aht21_frame.h"
 #include "i2c2_bus.h"
@@ -21,12 +24,18 @@
 #ifndef AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
 #define AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH 0
 #endif
+#ifndef AUDIO_WAV_DUMP
+#define AUDIO_WAV_DUMP 0
+#endif
 
 static QueueHandle_t log_queue;
 static QueueHandle_t sensor_queue;
 static QueueHandle_t i2c2_sensor_queue;
 static QueueHandle_t audio_stats_queue;
 static QueueHandle_t audio_verify_queue;
+#if AUDIO_WAV_DUMP
+static QueueHandle_t audio_wav_queue;
+#endif
 static AudioTaskContext audio_task_context;
 static TaskHandle_t led_task_handle;
 static TaskHandle_t log_task_handle;
@@ -118,7 +127,7 @@ static void LogAudioStats(const AudioStatsRecord *record)
 {
     if (record->state == AUDIO_STATE_WARNING)
     {
-        USART1_Log("Audio state=WARNING verify_mismatches=%u DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d heap=%lu/%lu B stack=%lu words",
+        USART1_Log("Audio state=WARNING verify_mismatches=%u DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
                    (unsigned)record->verify_mismatches,
                    (unsigned long)record->half_callbacks,
                    (unsigned long)record->full_callbacks,
@@ -127,13 +136,17 @@ static void LogAudioStats(const AudioStatsRecord *record)
                    (unsigned long)(record->sample_rate_millihz % 1000U),
                    (int)record->left_min, (int)record->left_max,
                    (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
                    (unsigned long)record->heap_free,
                    (unsigned long)record->heap_min,
                    (unsigned long)record->stack_high_water);
     }
     else if (record->state == AUDIO_STATE_FAULT)
     {
-        USART1_Log("Audio state=%s reg=0x%02X expected=0x%02X actual=0x%02X DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d heap=%lu/%lu B stack=%lu words",
+        USART1_Log("Audio state=%s reg=0x%02X expected=0x%02X actual=0x%02X DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
                    AudioStateName(record->state), (unsigned)record->fault_reg,
                    (unsigned)record->fault_expected,
                    (unsigned)record->fault_actual,
@@ -144,13 +157,17 @@ static void LogAudioStats(const AudioStatsRecord *record)
                    (unsigned long)(record->sample_rate_millihz % 1000U),
                    (int)record->left_min, (int)record->left_max,
                    (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
                    (unsigned long)record->heap_free,
                    (unsigned long)record->heap_min,
                    (unsigned long)record->stack_high_water);
     }
     else
     {
-        USART1_Log("Audio state=%s DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d heap=%lu/%lu B stack=%lu words",
+        USART1_Log("Audio state=%s DMA half=%lu full=%lu overrun=%lu Fs=%lu.%03lu Hz L=%d..%d R=%d..%d feature_dc=%ld peak=%lu rms=%lu clips=%lu heap=%lu/%lu B stack=%lu words",
                    AudioStateName(record->state),
                    (unsigned long)record->half_callbacks,
                    (unsigned long)record->full_callbacks,
@@ -159,6 +176,10 @@ static void LogAudioStats(const AudioStatsRecord *record)
                    (unsigned long)(record->sample_rate_millihz % 1000U),
                    (int)record->left_min, (int)record->left_max,
                    (int)record->right_min, (int)record->right_max,
+                   (long)record->left_dc_mean,
+                   (unsigned long)record->left_peak,
+                   (unsigned long)record->left_rms,
+                   (unsigned long)record->left_clip_count,
                    (unsigned long)record->heap_free,
                    (unsigned long)record->heap_min,
                    (unsigned long)record->stack_high_water);
@@ -198,6 +219,17 @@ static void LogES8388Verification(const ES8388_VerificationReport *report)
 #endif
     }
 }
+
+#if AUDIO_WAV_DUMP
+static void LogWavClip(const AudioWavClip *clip)
+{
+    if (USART1_SendWavPcm16Mono(clip->samples, clip->sample_count) == 0U)
+    {
+        USART1_Log("WAV transfer failed");
+    }
+    AudioWav_Release();
+}
+#endif
 
 void AppTasks_SetResetCause(const char *cause)
 {
@@ -251,6 +283,15 @@ static void LogTask(void *argument)
     for (;;)
     {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1000U));
+
+#if AUDIO_WAV_DUMP
+        AudioWavClip wav_clip;
+        if (xQueueReceive(audio_wav_queue, &wav_clip, 0U) == pdPASS)
+        {
+            /* This log task owns USART1 for the full framed binary transfer. */
+            LogWavClip(&wav_clip);
+        }
+#endif
 
         while (xQueueReceive(log_queue, queued_message, 0U) == pdPASS)
         {
@@ -337,6 +378,14 @@ void AppTasks_Start(void)
     }
     audio_task_context.stats_queue = audio_stats_queue;
     audio_task_context.verify_queue = audio_verify_queue;
+#if AUDIO_WAV_DUMP
+    audio_wav_queue = xQueueCreate(1U, sizeof(AudioWavClip));
+    if (audio_wav_queue == NULL)
+    {
+        Error_Handler();
+    }
+    audio_task_context.wav_queue = audio_wav_queue;
+#endif
 
     if (xTaskCreate(LedTask, "LED", LED_TASK_STACK_WORDS, NULL, 2U,
                     &led_task_handle) != pdPASS)

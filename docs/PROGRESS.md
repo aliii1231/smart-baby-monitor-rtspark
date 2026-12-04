@@ -11,7 +11,8 @@ Phase 3 audio
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
 | Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
 | Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | Corrected AP3216C raw-register decoding; all 15 native tests and firmware build pass; not flashed or tested on hardware. |
-| Phase 3 Stage A I2S3 + ES8388 bring-up | written, not tested on board | I2S3 master clocks and I2S3ext circular DMA start before ES8388 ADC setup; register writes are read back. Native audio-feature tests and firmware build pass; not flashed or tested on hardware. |
+| Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
+| Phase 3 Stage B audio features + WAV dump | written, not tested on board | Incremental left-channel features, opt-in one-second button-triggered WAV capture, WAV header test, and PC capture utility; no upload or hardware verification yet. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -28,8 +29,35 @@ Phase 3 audio
 - The DMA buffers occupy 2560 B total in normal SRAM (1280 B each for RX and
   silent TX clock data). The audio task discards the first 500 ms after codec
   setup and queues one-second status, callback, overrun, sample-rate,
-  per-channel min/max, heap, and stack records for the log task. HAL-free
-  feature calculations are tested natively but not run on the board.
+  per-channel min/max, heap, and stack records for the log task. Stage B adds
+  incremental left-channel features after the initial 500 ms settle period.
+- User verified on board: ES8388 READY, 50 half and 50 full DMA callbacks per second,
+  overrun=0, and Fs=16000.600 Hz. Quiet noise floor was about +/-100 counts;
+  claps reached +/-6000 counts. R was an inverted copy of L.
+- Status: works on board (user-verified); no upload performed by this task.
+
+## Phase 3 Stage B audio features and WAV dump
+- Per-second left-channel features use an incremental accumulator fed from
+  each 10 ms DMA half: integer DC mean, peak/RMS after DC removal, and count
+  of samples with absolute value >=32700. Accumulator state is reset each
+  second; no one-second sample array is used for feature calculation. The log
+  keeps min/max for both left and right channels.
+- In `rt_spark_audio_wav` only, RIGHT button PC4 uses an internal pull-up and
+  30 ms debounce. Each press captures exactly 16,000 left-channel PCM16
+  samples (32,000 bytes) into a static SRAM buffer. The log task serializes
+  `WAVBEGIN 32000`, raw samples, and `WAVEND` while pausing ordinary USART1
+  output. Missed DMA halves abort an in-progress clip rather than writing a
+  discontinuous file.
+- The feature is manual, compile-time opt-in and bounded to one second per
+  press. Audio clips go to the user's PC; `data/` is ignored by Git. No
+  automatic or continuous raw audio capture is enabled.
+- The WAV environment requests 921600 baud. At the 84 MHz APB2 clock, HAL's
+  USART BRR is 91, giving 923076.9 baud (+0.1603%). The 115200 fallback gives
+  115226.3 baud (+0.0229%).
+- `wav_header.c` builds the 44-byte PCM mono/16 kHz/16-bit header and is tested
+  against expected bytes generated with Python's `wave` module. The PC tool is
+  `tools/capture_wav.py`; install `pyserial` and close PlatformIO Monitor while
+  capturing.
 - Status: written, not tested on board; no upload performed.
 
 ## ES8388 register verification follow-up

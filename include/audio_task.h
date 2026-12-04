@@ -18,6 +18,9 @@ typedef struct
 {
     QueueHandle_t stats_queue;
     QueueHandle_t verify_queue;
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+    QueueHandle_t wav_queue;
+#endif
 } AudioTaskContext;
 
 typedef struct
@@ -35,6 +38,10 @@ typedef struct
     int16_t left_max;
     int16_t right_min;
     int16_t right_max;
+    int32_t left_dc_mean;
+    uint32_t left_peak;
+    uint32_t left_rms;
+    uint32_t left_clip_count;
     uint32_t heap_free;
     uint32_t heap_min;
     uint32_t stack_high_water;
