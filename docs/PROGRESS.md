@@ -32,6 +32,19 @@ Phase 3 audio
   feature calculations are tested natively but not run on the board.
 - Status: written, not tested on board; no upload performed.
 
+## ES8388 register verification follow-up
+- The board's 0x0F readback (`0x20`) is consistent with the datasheet's
+  Register 15 / ADC Control 7 definition: bit 5 enables ADC soft-ramp, bit 2
+  controls ADC mute, while bit 4 is not assigned in the bitfield table. The
+  startup guide's recording sequence writes `0x30` for ADC unmute. Verification
+  now masks only the undocumented bit 4 (`0xEF`) and leaves the write value
+  unchanged.
+- Initialization records write/readback/match for every configured write,
+  continues through mismatches, then has the log task print the complete
+  table. Release builds fault on mismatches. `rt_spark_audio_debug` reports a
+  warning and continues I2S/DMA/stat collection for readback-only mismatches.
+- Status: code updated, not tested on board; no upload performed.
+
 ## Stage 2 implementation session
 - What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
 - Command: `pio run -e rt_spark` (no upload).

@@ -112,6 +112,13 @@ host with:
 pio test -e native
 ```
 
+To build the separate audio diagnostic image, which continues capture after
+ES8388 register readback mismatches and reports a warning, use:
+
+```text
+pio run -e rt_spark_audio_debug
+```
+
 No upload is performed as part of this implementation. Phase 3 Stage A, the
 AHT21 Stage B and I2C2 sensor drivers/tasks remain unverified on hardware
 until the user flashes and checks the board.

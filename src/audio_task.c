@@ -12,6 +12,10 @@
 #define AUDIO_WINDOW_TICKS     pdMS_TO_TICKS(1000U)
 #define AUDIO_SETTLE_TICKS     pdMS_TO_TICKS(500U)
 
+#ifndef AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
+#define AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH 0
+#endif
+
 static void ResetExtrema(int16_t *left_min, int16_t *left_max,
                          int16_t *right_min, int16_t *right_max)
 {
@@ -38,6 +42,7 @@ static void AccumulateHalf(const int16_t *samples, int16_t *left_min,
 
 static BaseType_t QueueStats(QueueHandle_t queue, AudioState state,
                              const ES8388_Failure *failure,
+                             uint8_t verify_mismatches,
                              uint32_t half_count, uint32_t full_count,
                              uint32_t overruns, int16_t left_min,
                              int16_t left_max, int16_t right_min,
@@ -51,6 +56,7 @@ static BaseType_t QueueStats(QueueHandle_t queue, AudioState state,
         record.fault_expected = failure->expected;
         record.fault_actual = failure->actual;
     }
+    record.verify_mismatches = verify_mismatches;
     record.half_callbacks = half_count;
     record.full_callbacks = full_count;
     record.overruns = overruns;
@@ -67,28 +73,53 @@ static BaseType_t QueueStats(QueueHandle_t queue, AudioState state,
 
 void AudioTask(void *argument)
 {
-    QueueHandle_t stats_queue = (QueueHandle_t)argument;
+    AudioTaskContext *context = (AudioTaskContext *)argument;
     AudioState state = AUDIO_STATE_STARTING;
     ES8388_Failure failure = {0};
+    ES8388_VerificationReport verify_report = {0};
     int16_t left_min;
     int16_t left_max;
     int16_t right_min;
     int16_t right_max;
     ResetExtrema(&left_min, &left_max, &right_min, &right_max);
 
-    if ((AudioCapture_Start(xTaskGetCurrentTaskHandle()) != HAL_OK) ||
-        (ES8388_Initialize(&failure) != ES8388_STATUS_OK))
+    if (AudioCapture_Start(xTaskGetCurrentTaskHandle()) != HAL_OK)
     {
         state = AUDIO_STATE_FAULT;
-        if (failure.bus_status == I2C2_BUS_OK && failure.actual == 0U)
-        {
-            failure.expected = 0xFFU; /* I2S clock/DMA startup fault marker. */
-        }
+        failure.reg = 0xFFU; /* I2S clock/DMA startup fault marker. */
+        failure.expected = 0U;
+        failure.actual = 0U;
+        failure.bus_status = I2C2_BUS_OK;
         AudioCapture_Stop();
     }
     else
     {
-        state = AUDIO_STATE_READY;
+        const ES8388_Status codec_status = ES8388_Initialize(
+            &verify_report, &failure);
+        if (context->verify_queue != NULL)
+        {
+            (void)xQueueSend(context->verify_queue, &verify_report, 0U);
+        }
+
+        if (codec_status == ES8388_STATUS_OK)
+        {
+            state = AUDIO_STATE_READY;
+        }
+        else if ((codec_status == ES8388_STATUS_READBACK) &&
+                 (verify_report.io_error_count == 0U))
+        {
+#if AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
+            state = AUDIO_STATE_WARNING;
+#else
+            state = AUDIO_STATE_FAULT;
+            AudioCapture_Stop();
+#endif
+        }
+        else
+        {
+            state = AUDIO_STATE_FAULT;
+            AudioCapture_Stop();
+        }
     }
 
     const TickType_t adc_ready_tick = xTaskGetTickCount();
@@ -103,7 +134,7 @@ void AudioTask(void *argument)
         (void)xTaskNotifyWait(0U, UINT32_MAX, &notifications,
                               pdMS_TO_TICKS(20U));
 
-        if (state == AUDIO_STATE_READY)
+        if ((state == AUDIO_STATE_READY) || (state == AUDIO_STATE_WARNING))
         {
             if (AudioCapture_HasError() != 0U)
             {
@@ -136,8 +167,9 @@ void AudioTask(void *argument)
             const uint32_t full_now = AudioCapture_GetFullCount();
             const uint32_t half_rate = half_now - half_base;
             const uint32_t full_rate = full_now - full_base;
-            (void)QueueStats(stats_queue, state, &failure, half_rate,
-                             full_rate, overrun_total, left_min, left_max,
+            (void)QueueStats(context->stats_queue, state, &failure,
+                             verify_report.mismatch_count, half_rate, full_rate,
+                             overrun_total, left_min, left_max,
                              right_min, right_max);
             half_base = half_now;
             full_base = full_now;
@@ -153,6 +185,7 @@ const char *AudioStateName(AudioState state)
     {
     case AUDIO_STATE_STARTING: return "STARTING";
     case AUDIO_STATE_READY: return "READY";
+    case AUDIO_STATE_WARNING: return "WARNING";
     case AUDIO_STATE_FAULT: return "AUDIO_FAULT";
     default: return "FAULT";
     }

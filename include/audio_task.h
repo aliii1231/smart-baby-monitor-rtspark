@@ -10,8 +10,15 @@ typedef enum
 {
     AUDIO_STATE_STARTING = 0,
     AUDIO_STATE_READY,
+    AUDIO_STATE_WARNING,
     AUDIO_STATE_FAULT
 } AudioState;
+
+typedef struct
+{
+    QueueHandle_t stats_queue;
+    QueueHandle_t verify_queue;
+} AudioTaskContext;
 
 typedef struct
 {
@@ -19,6 +26,7 @@ typedef struct
     uint8_t fault_reg;
     uint8_t fault_expected;
     uint8_t fault_actual;
+    uint8_t verify_mismatches;
     uint32_t half_callbacks;
     uint32_t full_callbacks;
     uint32_t overruns;
