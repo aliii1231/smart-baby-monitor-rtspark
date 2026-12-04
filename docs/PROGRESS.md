@@ -1,7 +1,7 @@
 # Project Progress
 
 ## Current phase
-Phase 2 sensors
+Phase 3 audio
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
@@ -9,11 +9,75 @@ Phase 2 sensors
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
-| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board. |
-| ICM-20608-G | works on board (user-verified) | User verified on the board. |
+| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board; firmware build and all 6 native tests passed at implementation. |
+| ICM-20608-G | works on board (user-verified) | User verified on the board; I2C2 sensor firmware build and all 15 native tests passed after the AP3216C decoding correction. |
 | AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
+| Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
+| Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | Incremental left-channel features, opt-in one-second button-triggered WAV capture, WAV header test, and PC capture utility. User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; per-second quiet RMS about 20-27 counts. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
+
+## Phase 3 Stage A audio bring-up
+- I2S3 master TX generates clocks at a calculated 16000.601 Hz (+37.6 ppm
+  relative to 16 kHz, excluding HSE tolerance); I2S3ext receives microphone
+  data through circular DMA. DMA1 Stream 2 Channel 2 and Stream 5 Channel 0
+  use priority 6, which is below the FreeRTOS syscall threshold for safe ISR
+  notifications. I2S3 starts before ES8388 initialization.
+- ES8388 is configured as an ADC-only slave: differential LINPUT1-RINPUT1,
+  +24 dB PGA, 0 dB ADC digital volume, 16-bit I2S, 256x MCLK, and shared
+  LRCK. Every register write is read back; mismatches produce AUDIO_FAULT.
+  Microphone bias is supplied externally by the board schematic.
+- The DMA buffers occupy 2560 B total in normal SRAM (1280 B each for RX and
+  silent TX clock data). The audio task discards the first 500 ms after codec
+  setup and queues one-second status, callback, overrun, sample-rate,
+  per-channel min/max, heap, and stack records for the log task. Stage B adds
+  incremental left-channel features after the initial 500 ms settle period.
+- User verified on board: ES8388 READY, 50 half and 50 full DMA callbacks per second,
+  overrun=0, and Fs=16000.600 Hz. Quiet noise floor was about +/-100 counts;
+  claps reached +/-6000 counts. R was an inverted copy of L.
+- Status: works on board (user-verified); no upload performed by this task.
+
+## Phase 3 Stage B audio features and WAV dump
+- Per-second left-channel features use an incremental accumulator fed from
+  each 10 ms DMA half: integer DC mean, peak/RMS after DC removal, and count
+  of samples with absolute value >=32700. Accumulator state is reset each
+  second; no one-second sample array is used for feature calculation. The log
+  keeps min/max for both left and right channels.
+- In `rt_spark_audio_wav` only, RIGHT button PC4 uses an internal pull-up and
+  30 ms debounce. Each press captures exactly 16,000 left-channel PCM16
+  samples (32,000 bytes) into a static SRAM buffer. The log task serializes
+  `WAVBEGIN 32000`, raw samples, and `WAVEND` while pausing ordinary USART1
+  output. Missed DMA halves abort an in-progress clip rather than writing a
+  discontinuous file.
+- The feature is manual, compile-time opt-in and bounded to one second per
+  press. Audio clips go to the user's PC; `data/` is ignored by Git. No
+  automatic or continuous raw audio capture is enabled.
+- The WAV environment requests 921600 baud. At the 84 MHz APB2 clock, HAL's
+  USART BRR is 91, giving 923076.9 baud (+0.1603%). The 115200 fallback gives
+  115226.3 baud (+0.0229%).
+- `wav_header.c` builds the 44-byte PCM mono/16 kHz/16-bit header and is tested
+  against expected bytes generated with Python's `wave` module. The PC tool is
+  `tools/capture_wav.py`; install `pyserial` and close PlatformIO Monitor while
+  capturing.
+- User verified on board: WAV capture saved 32000-byte PCM clips for clap,
+  quiet-room, speech, music and cry-phone. Per-second features reported quiet
+  RMS about 20-27 counts.
+- Status: works on board (user-verified); no upload performed by this task.
+
+## ES8388 register verification follow-up
+- The board's 0x0F readback (`0x20`) is consistent with the datasheet's
+  Register 15 / ADC Control 7 definition: bit 5 enables ADC soft-ramp, bit 2
+  controls ADC mute, while bit 4 is not assigned in the bitfield table. The
+  startup guide's recording sequence writes `0x30` for ADC unmute. Verification
+  now masks only the undocumented bit 4 (`0xEF`) and leaves the write value
+  unchanged.
+- Initialization records write/readback/match for every configured write,
+  continues through mismatches, then has the log task print the complete
+  table. Release builds fault on mismatches. `rt_spark_audio_debug` reports a
+  warning and continues I2S/DMA/stat collection for readback-only mismatches.
+- At implementation: code updated, not tested on board; no upload performed.
+  Audio Stage A and Stage B have since been verified on board by the user,
+  as recorded above.
 
 ## Stage 2 implementation session
 - What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
