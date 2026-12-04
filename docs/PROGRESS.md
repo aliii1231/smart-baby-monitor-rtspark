@@ -1,7 +1,7 @@
 ﻿# Project Progress
 
 ## Current phase
-Phase 3 audio
+Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
@@ -311,7 +311,7 @@ Phase 3 audio
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bus recovery and status reporting, check tilt at flat/45-degree/upside-down positions, cover the light sensor, and wave a hand near proximity as a local obstruction/placement indication. Compare AHT21 temperature with a reference thermometer. Movement output is board movement only; no infant-related inference is made.
+Review the Phase 4 Step 1 baseline report in docs/ml/step1-results.md and approve Step 2 before CNN training or held-out evaluation. The AP3216C dark-box issue remains open for investigation before final testing.
 
 ## Phase 2 Stage 2 I2C2 sensors implementation
 - Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.
@@ -429,3 +429,23 @@ Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bu
 - Added `AP3216C_DEBUG_MODE` (default `AP3216C_DEBUG_OFF`) and the opt-in `rt_spark_ap3216c_debug` environment. Its full diagnostic mode logs system register 0x00, interrupt status 0x01 before/after the sample, and raw bytes 0x0A..0x0F. It also compares two consecutive six-byte burst reads with six individual register reads using repeated-start and six STOP-separated reads. Sensor decoding is unchanged.
 - Datasheet notes: the 0x0A..0x0F map and flag bits are in the [AP3216C Rev0.86 register map, page 12](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=12); normal mode 0x03 takes about 112.5 ms in aggregate ([page 14](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=14)); reading low data latches the matching high byte ([pages 16–17](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=16)); and the documented combined read uses a repeated START ([page 10](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=10)). The datasheet does not explicitly promise sequential register auto-increment for a multi-byte read.
 - `pio test -e native`: 15/15 tests passed. `pio run -e rt_spark`: succeeded (RAM 33648/131072 bytes, flash 23372/1048576 bytes). `pio run -e rt_spark_ap3216c_debug`: succeeded (RAM 33648/131072 bytes, flash 25668/1048576 bytes). No upload; the diagnostic image is not yet tested on the board.
+
+## Phase 4 Step 1: PC data pipeline and MFCC baseline
+- Implemented on feature/ml-pipeline using Python 3.14.0 and a local .venv-ml;
+  ml/requirements.txt is pip freeze output from the installed environment.
+  ESC50_ROOT is a process environment setting; no personal path or dataset copied
+  into tracked files. Outputs are under ignored data/ml/step1/.
+- Audited all 2000 ESC-50 clips. Found two original validation/held-out src_file
+  overlaps (209698, 234879). With user approval, excluded their two fold-4 clips;
+  all effective split overlaps are zero. No duplicate WAV or decoded PCM hashes.
+- Train folds 1-3 use all 49 noncry classes: 9850 retained windows (214 cry,
+  9636 noncry). Fold 4: 3336 retained windows (68 cry, 3268 noncry).
+  Silence threshold RMS <0.0001 full scale after DC removal; all per-class
+  silent/incomplete drops and counts are in docs/ml/step1/counts.csv.
+- Fold-4-only threshold 0.989038348197937: confusion matrix [[3231,37],[34,34]]
+  (noncry/cry order), precision 0.478873, recall 0.5, F1 0.489209, FPR 0.011322.
+  Full evidence, limitations and confusers: docs/ml/step1-results.md.
+- Checks: python -m unittest discover -s ml/tests -v: 11 tests passed;
+  python -m pip check: no broken requirements; python -m ml.step1: completed.
+- Fold 5 received integrity/count auditing only; no predictions, model selection,
+  training or threshold selection. Step 2 awaits user approval. No board upload.

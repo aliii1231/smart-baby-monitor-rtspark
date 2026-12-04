@@ -12,3 +12,8 @@ data/
 data/
 
 logs/
+
+# PC machine-learning environment and Python bytecode.
+.venv-ml/
+__pycache__/
+*.pyc
