@@ -1,4 +1,4 @@
-# Project Progress
+﻿# Project Progress
 
 ## Current phase
 Phase 3 audio
@@ -9,11 +9,13 @@ Phase 3 audio
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
-| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board; firmware build and all 6 native tests passed at implementation. |
-| ICM-20608-G | works on board (user-verified) | User verified on the board; I2C2 sensor firmware build and all 15 native tests passed after the AP3216C decoding correction. |
+| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board. |
+| ICM-20608-G | works on board (user-verified) | User verified on the board. |
 | AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
+| Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
+| Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | Corrected AP3216C raw-register decoding; all 15 native tests and firmware build pass; not flashed or tested on hardware. |
 | Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
-| Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | Incremental left-channel features, opt-in one-second button-triggered WAV capture, WAV header test, and PC capture utility. User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; per-second quiet RMS about 20-27 counts. |
+| Phase 3 Stage B audio features + WAV dump | written, not tested on board | Incremental left-channel features, opt-in one-second button-triggered WAV capture, WAV header test, and PC capture utility; no upload or hardware verification yet. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -59,10 +61,7 @@ Phase 3 audio
   against expected bytes generated with Python's `wave` module. The PC tool is
   `tools/capture_wav.py`; install `pyserial` and close PlatformIO Monitor while
   capturing.
-- User verified on board: WAV capture saved 32000-byte PCM clips for clap,
-  quiet-room, speech, music and cry-phone. Per-second features reported quiet
-  RMS about 20-27 counts.
-- Status: works on board (user-verified); no upload performed by this task.
+- Status: written, not tested on board; no upload performed.
 
 ## ES8388 register verification follow-up
 - The board's 0x0F readback (`0x20`) is consistent with the datasheet's
@@ -75,9 +74,7 @@ Phase 3 audio
   continues through mismatches, then has the log task print the complete
   table. Release builds fault on mismatches. `rt_spark_audio_debug` reports a
   warning and continues I2S/DMA/stat collection for readback-only mismatches.
-- At implementation: code updated, not tested on board; no upload performed.
-  Audio Stage A and Stage B have since been verified on board by the user,
-  as recorded above.
+- Status: code updated, not tested on board; no upload performed.
 
 ## Stage 2 implementation session
 - What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
@@ -373,7 +370,7 @@ Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bu
   ```
 
 ## AP3216C register decode correction and heap increase
-- Datasheet review found IR is 10-bit: `IR=(IR_H<<2)|(IR_L&0x03)` from 0x0A/0x0B, with IR_OF at 0x0A bit 7. ALS is 16-bit little-endian from 0x0C/0x0D; the prior ALS byte order was correct. PS is 10-bit: `PS=((PS_H&0x3F)<<4)|(PS_L&0x0F)` from 0x0E/0x0F. The prior code treated IR as a full little-endian 16-bit word and used PS flag/reserved bits as measurement data. Overflow flags are recognized at 0x0A bit 7 and 0x0E/0x0F bit 6. The datasheet marks IR/PS invalid; ALS is also suppressed on overflow per the project’s requested fail-closed behavior.
+- Datasheet review found IR is 10-bit: `IR=(IR_H<<2)|(IR_L&0x03)` from 0x0A/0x0B, with IR_OF at 0x0A bit 7. ALS is 16-bit little-endian from 0x0C/0x0D; the prior ALS byte order was correct. PS is 10-bit: `PS=((PS_H&0x3F)<<4)|(PS_L&0x0F)` from 0x0E/0x0F. The prior code treated IR as a full little-endian 16-bit word and used PS flag/reserved bits as measurement data. Overflow flags are recognized at 0x0A bit 7 and 0x0E/0x0F bit 6. The datasheet marks IR/PS invalid; ALS is also suppressed on overflow per the projectâ€™s requested fail-closed behavior.
 - Moved AP3216C raw-byte decoding into HAL-free `SensorMath_DecodeAP3216C`; added distinct-channel, overflow, maximum, and zero-frame tests. Extended tilt, lux, movement-trigger, and movement-clear boundary tests.
 - Raised `configTOTAL_HEAP_SIZE` from 16 KiB to 32 KiB. Firmware reports RAM 33,648 / 131,072 bytes (25.7%) and flash 23,372 / 1,048,576 bytes (2.2%).
 - Native command: `pio test -e native`; all 15 tests passed:
@@ -430,5 +427,5 @@ Flash and verify the AHT21, AP3216C and ICM-20608-G on hardware: confirm I2C2 bu
 
 ## AP3216C raw-read diagnostics (written, not tested on board)
 - Added `AP3216C_DEBUG_MODE` (default `AP3216C_DEBUG_OFF`) and the opt-in `rt_spark_ap3216c_debug` environment. Its full diagnostic mode logs system register 0x00, interrupt status 0x01 before/after the sample, and raw bytes 0x0A..0x0F. It also compares two consecutive six-byte burst reads with six individual register reads using repeated-start and six STOP-separated reads. Sensor decoding is unchanged.
-- Datasheet notes: the 0x0A..0x0F map and flag bits are in the [AP3216C Rev0.86 register map, page 12](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=12); normal mode 0x03 takes about 112.5 ms in aggregate ([page 14](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=14)); reading low data latches the matching high byte ([pages 16�17](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=16)); and the documented combined read uses a repeated START ([page 10](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=10)). The datasheet does not explicitly promise sequential register auto-increment for a multi-byte read.
+- Datasheet notes: the 0x0A..0x0F map and flag bits are in the [AP3216C Rev0.86 register map, page 12](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=12); normal mode 0x03 takes about 112.5 ms in aggregate ([page 14](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=14)); reading low data latches the matching high byte ([pages 16–17](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=16)); and the documented combined read uses a repeated START ([page 10](https://openhacks.com/uploadsproductos/datasheet_my.pdf#page=10)). The datasheet does not explicitly promise sequential register auto-increment for a multi-byte read.
 - `pio test -e native`: 15/15 tests passed. `pio run -e rt_spark`: succeeded (RAM 33648/131072 bytes, flash 23372/1048576 bytes). `pio run -e rt_spark_ap3216c_debug`: succeeded (RAM 33648/131072 bytes, flash 25668/1048576 bytes). No upload; the diagnostic image is not yet tested on the board.
