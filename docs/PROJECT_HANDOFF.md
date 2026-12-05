@@ -1,5 +1,33 @@
 # Project handoff
 
+## Current checkpoint: Phase 4 Step 2A verified for commit
+
+- Final verification started at `da70cd3` on `feature/ml-pipeline`. The user
+  approved the Step 2A commit and push after passing checks. Step 1 remains
+  implementation commit `51b4a71`.
+- Separate Python 3.14.0 `.venv-cnn`, PyTorch 2.15.0+cpu; imports, forward/backward
+  and pip check passed. `.venv-ml` and the baseline experiment were preserved.
+- All 11 baseline tests passed in both environments; all 20 new CNN tests passed.
+  The folds-1-3-only smoke run passed and its weights were discarded.
+- Formal seeds 42/137/2026 completed 49/44/43 epochs, selecting epochs 37/32/31.
+  The fixed selection rule chose seed 2026, threshold 0.2567673921585083.
+  Fold-4 window precision 53.1646%, recall 61.7647%, F1 57.1429%, FPR 1.1322%,
+  AP 0.419402; confusion matrix [[3231,37],[26,42]]. Baseline F1 was 48.9209%.
+- Three-window confirmation: 6/8 cry clips detected, 2 false-positive clips,
+  2 false-negative clips; clip precision/recall/F1 all 75%. These are development
+  results on eight positive validation clips, not independent hardware evidence.
+- PC total preprocessing/inference median 1.533750 ms, p95 2.072985 ms;
+  model-only median 0.333400 ms, p95 0.495365 ms. Checkpoint 51109 bytes,
+  11705 parameters. Saved-artifact replay was exact; 25 SHA-256 hashes verified.
+- Protocol: [step2a-plan.md](ml/step2a-plan.md). Full results, seed variability,
+  all confuser counts and limitations: [step2a-results.md](ml/step2a-results.md).
+  Artifacts are ignored under `data/ml/step2a/`; backend inference stays default.
+- Fold 5 remained sealed: no audio, features, predictions or evaluation. No
+  independent hardware test-set access, firmware changes, upload, merge or Step 2B.
+  Final verification passed: baseline suites 11/11 each, CNN suite 20/20,
+  pip check, exact three-seed replay and all 25 artifact hashes. Commit/push
+  approved; further training and Step 2B remain outside the authorized scope.
+
 ## Repository snapshot before the documentation commit
 
 - Current branch: `feature/ml-pipeline`.
@@ -110,7 +138,7 @@ validation data before one final fold-5 evaluation. Do not retune using that res
 |---|---|
 | AP3216C sensor glitch | Open: in a closed dark box about half the samples showed simultaneous ALS +256, proximity +16 and IR +4 counts. Read/latch cause remains unconfirmed. Diagnostic environment `rt_spark_ap3216c_debug` exists; revisit before final testing. |
 | RW007 Wi-Fi proof of concept | Confirm module identity, firmware/protocol and SPI2 operation, including shared-bus coordination. No verified connectivity yet. |
-| CNN training and validation | Step 2 awaits approval: <=25000 parameters, noise/gain augmentation, three seeds, validation-only threshold and event-rule selection, followed by a locked final test. |
+| CNN training and validation | Step 2A completed, reviewed and verified for commit; seed 2026 selected from the fixed three-seed experiment. Further experiments and Step 2B/final evaluation require separate approval. |
 | Independent hardware classifier testing | Pending: requires at least 20 unique unseen cry clips and 20 unique unseen non-cry clips, captured through the board and evaluated with the frozen classifier. Capture verification and phone playback do not establish real-world cry-classifier performance. |
 | Backend | Pending implementation and validation of the service and event path. |
 | Android application | Pending implementation and validation of the user interface and event delivery. |
@@ -121,7 +149,8 @@ selection and earlier classifier experiments. Repeated playback, crops or augmen
 copies of a source do not count as additional unique clips. Keep this hardware
 test set separate from ESC-50 fold 5 and do not tune the classifier on it.
 
-Next action: obtain explicit approval before Step 2. Preserve the existing
+Next action after the approved Step 2A commit/push: await direction. Do not
+start Step 2B or evaluate fold 5 without separate approval. Preserve the existing
 POR-flag hardware uncertainty and other
 hardware verification items in [PROGRESS.md](PROGRESS.md).
 

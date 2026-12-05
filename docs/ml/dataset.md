@@ -1,5 +1,26 @@
 # ESC-50 cry-versus-noncry experiment
 
+## Step 2A boundary
+
+Step 2A preserves the effective Step 1 splits, both fold-4 source exclusions,
+all 49 noncry classes, clean-window silence filtering and preprocessing.
+Only folds 1-3 audio enter training; only fold 4 enters validation/model and
+threshold selection. Fold 5 audio is not loaded or transformed in Step 2A.
+Metadata may be checked against the existing audit without opening held-out
+audio. The historical Step 1 counts below are not a new held-out evaluation.
+
+Training-only gain/noise augmentation follows the frozen
+[Step 2A protocol](step2a-plan.md). Normalization uses clean retained training
+frames exclusively. No peak normalization; no augmentation of validation.
+Board recordings and the independent hardware test set are not evaluated in
+Step 2A. Fold 5 remains reserved for a separately approved final evaluation
+after model, preprocessing, threshold and event-rule decisions are frozen.
+
+Step 2A completed its fixed three-seed development experiment; full results and
+all 49 confuser counts are in [step2a-results.md](step2a-results.md). Selected
+seed 2026 used only the same effective fold-4 data for selection. No independent
+hardware test set or held-out audio was accessed. Final verification passed for commit; no Step 2B.
+
 ## Sources and licence
 
 Source: Karol J. Piczak, [ESC-50 repository](https://github.com/karoldvl/ESC-50),

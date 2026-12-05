@@ -1,7 +1,7 @@
 ﻿# Project Progress
 
 ## Current phase
-Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
+Phase 4 PC classifier, Step 2A complete; final verification passed, commit/push approved
 
 ## Repository handoff and pending work
 - Handoff: [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); Phase 4 Step 1 completed
@@ -18,9 +18,9 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 - Fold 5 stays sealed for evaluation until final model selection, preprocessing,
   threshold and event-rule decisions are frozen. Prior access was limited to
   integrity/count auditing; no held-out predictions or metrics.
-- Still open: AP3216C sensor glitch; RW007 Wi-Fi proof of concept; CNN training
-  and validation; independent hardware classifier testing; backend; Android
-  application; firmware integration. Step 2 requires explicit approval.
+- Still open: AP3216C sensor glitch; RW007 Wi-Fi proof of concept; CNN result
+  review; independent hardware classifier testing; backend; Android application;
+  firmware integration. Step 2B requires separate approval; fold 5 remains sealed.
 - Independent hardware classifier testing requires at least 20 unique unseen cry
   clips and 20 unique unseen non-cry clips captured through the board, with the
   model and threshold frozen. Sources must be absent from prior training,
@@ -333,7 +333,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Review the Phase 4 Step 1 baseline report in docs/ml/step1-results.md and approve Step 2 before CNN training or held-out evaluation. The AP3216C dark-box issue remains open for investigation before final testing.
+Complete the approved Step 2A commit/push after final verification, then await direction. No further training, Step 2B or fold-5 evaluation without separate approval. The AP3216C dark-box issue and RW007 Wi-Fi proof of concept remain open.
 
 ## Phase 2 Stage 2 I2C2 sensors implementation
 - Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.
@@ -471,3 +471,48 @@ Review the Phase 4 Step 1 baseline report in docs/ml/step1-results.md and approv
   python -m pip check: no broken requirements; python -m ml.step1: completed.
 - Fold 5 received integrity/count auditing only; no predictions, model selection,
   training or threshold selection. Step 2 awaits user approval. No board upload.
+
+## Phase 4 Step 2A: CNN development complete, awaiting review
+- Base checkpoint da70cd3 on feature/ml-pipeline; no commit or push for this task.
+- Separate Python 3.14.0 .venv-cnn, PyTorch 2.15.0+cpu; installation, imports,
+  forward/backward and pip check passed. Actual dependencies frozen in
+  ml/requirements-cnn.txt. Existing .venv-ml and baseline experiment unchanged.
+- All 11 baseline tests passed in both environments; all 20 new CNN tests passed.
+  A 64-window folds-1-3-only smoke run passed; smoke weights were deleted.
+- Frozen 11705-parameter CNN, seeds 42/137/2026: 49/44/43 epochs, best epochs
+  37/32/31, durations 480.858/495.582/466.426 s. Formal run total 1502.462 s.
+- Selected seed 2026, threshold 0.2567673921585083. Fold-4 window matrix
+  [[3231,37],[26,42]], precision 53.1646%, recall 61.7647%, F1 57.1429%,
+  FPR 1.1322%, AP 0.419402. Baseline F1 48.9209%; seed variability remains large.
+- Three-consecutive-window rule: clip matrix [[388,2],[2,6]], precision/recall/F1
+  75%; 6/8 cry clips detected, 2 false-positive and 2 false-negative clips.
+- PC model median/p95 0.333400/0.495365 ms; preprocessing plus model
+  1.533750/2.072985 ms, below the 500 ms hop. These are not STM32 timings.
+  Checkpoint 51109 bytes, parameter payload 46820 bytes. Backend stays default.
+- Saved artifact replay reproduced scores/metrics exactly; 25 SHA-256 hashes
+  verified under ignored data/ml/step2a/. No dataset/model/environment tracked.
+- Protocol: docs/ml/step2a-plan.md; full metrics, all confusers, tests, benchmark,
+  estimates and limitations: docs/ml/step2a-results.md. Results need review;
+  no extra experiments were run to improve them.
+- Fold 5 stayed sealed: no audio loading, features, predictions or evaluation.
+  No independent hardware test-set access, firmware edits, upload or Step 2B.
+- AP3216C glitch and RW007 proof of concept remain unresolved. Independent
+  hardware classifier testing still requires 20 unique unseen cry and 20 unique
+  unseen noncry clips; backend, Android and firmware integration remain pending.
+
+## Step 2A final verification and commit approval
+- Verified feature/ml-pipeline at expected HEAD da70cd3 before staging.
+- Baseline tests: 11 passed in .venv-ml (0.038 s), 11 in .venv-cnn (0.031 s).
+  CNN tests: 20 passed (17.851 s). pip check passed in both environments.
+- Confirmed exactly 11705 trainable parameters, training folds 1-3, validation
+  fold 4, both approved exclusions, training-only normalization/augmentation,
+  and event resets at recording boundaries and missing windows.
+- All three checkpoints reproduced saved fold-4 scores and metrics exactly;
+  all 25 artifact hashes and experiment source hashes matched. Installed
+  pip freeze matched ml/requirements-cnn.txt. No retraining was performed.
+- Reviewed all Step 2A files; firmware and baseline implementation unchanged.
+  LF/CRLF notices do not indicate whitespace errors; no bulk conversion done.
+- User approved commit feat(ml): implement CNN training and fold-4 validation
+  and push to origin/feature/ml-pipeline after passing final checks.
+- Fold 5 and independent hardware testing remain sealed; AP3216C and RW007
+  remain unresolved. No additional tuning, firmware changes, upload or Step 2B.

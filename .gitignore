@@ -15,5 +15,6 @@ logs/
 
 # PC machine-learning environment and Python bytecode.
 .venv-ml/
+.venv-cnn/
 __pycache__/
 *.pyc

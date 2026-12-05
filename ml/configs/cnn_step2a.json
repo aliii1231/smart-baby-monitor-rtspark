@@ -1,0 +1,22 @@
+{
+  "seeds": [42, 137, 2026],
+  "batch_size": 64,
+  "max_epochs": 100,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "gradient_clip": 1.0,
+  "patience": 12,
+  "min_delta": 0.0001,
+  "dropout": 0.2,
+  "positive_weight": 45.02803738317757,
+  "torch_threads": 2,
+  "blas_threads": 1,
+  "workers": 0,
+  "unchanged_probability": 0.25,
+  "gain_db": [-6.0, 6.0],
+  "noise_probability": 0.5,
+  "noise_rms_pcm16": [20.0, 27.0],
+  "event_windows": 3,
+  "benchmark_warmup": 100,
+  "benchmark_iterations": 1000
+}
