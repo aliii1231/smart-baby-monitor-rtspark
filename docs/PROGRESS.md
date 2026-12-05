@@ -3,19 +3,41 @@
 ## Current phase
 Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 
+## Repository handoff and pending work
+- Handoff: [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); Phase 4 Step 1 completed
+  in commit 51b4a71, feat(ml): add ESC-50 data pipeline and MFCC baseline.
+- feature/ml-pipeline has been successfully pushed to GitHub. At the pre-commit check, the live remote
+  branch and origin/feature/ml-pipeline both matched local HEAD at
+  51b4a71d27f7d94be5b96f1b77e66a743010b5c6 (0 ahead / 0 behind).
+- Working directory was the repository root; worktree clean before the initial handoff draft,
+  with no unmerged entries. Final documentation review approved on 2026-12-05
+  for a commit and push containing only PROJECT_HANDOFF.md and PROGRESS.md.
+  No implementation changes, model training, fold-5 evaluation or board upload.
+- Step 1 evidence remains 11 passing unit tests and the recorded fold-4
+  baseline metrics below; checks were not rerun for this documentation task.
+- Fold 5 stays sealed for evaluation until final model selection, preprocessing,
+  threshold and event-rule decisions are frozen. Prior access was limited to
+  integrity/count auditing; no held-out predictions or metrics.
+- Still open: AP3216C sensor glitch; RW007 Wi-Fi proof of concept; CNN training
+  and validation; independent hardware classifier testing; backend; Android
+  application; firmware integration. Step 2 requires explicit approval.
+- Independent hardware classifier testing requires at least 20 unique unseen cry
+  clips and 20 unique unseen non-cry clips captured through the board, with the
+  model and threshold frozen. Sources must be absent from prior training,
+  validation and classifier experiments; repeated playback/crops/augmentations
+  do not count as unique clips. Keep this set separate from ESC-50 fold 5.
+
 ## Status table
 | Item | Status (not started / in progress / works on board / blocked) | Evidence |
 |---|---|---|
 | Stage 1 bring-up | works on board (user-verified) | SYSCLK=168000000 Hz, USART1 log at 115200, PF12 red LED blink at 1 Hz, and uptime counter matched a stopwatch. |
 | Stage 2 FreeRTOS | works on board (user-verified) | User verified a 5+ minute soak at 301 s and 426 s: 1000 ticks/s, LED toggles every 500 ms, free/min heap both constant at 10784 B, stack HWM LED=204 and log=312 words. |
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
-| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board. |
-| ICM-20608-G | works on board (user-verified) | User verified on the board. |
+| Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board; firmware build and 6 native tests passed at implementation. |
+| ICM-20608-G | works on board (user-verified) | User verified on the board; I2C2 sensor build and 15 native tests passed after AP3216C decoding correction. |
 | AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
-| Phase 2 Stage B AHT21 driver | written, not tested on board | Firmware build and all 6 native tests pass; not flashed or tested on hardware. |
-| Phase 2 Stage 2 I2C2 AP3216C + ICM-20608-G | written, not tested on board | Corrected AP3216C raw-register decoding; all 15 native tests and firmware build pass; not flashed or tested on hardware. |
 | Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
-| Phase 3 Stage B audio features + WAV dump | written, not tested on board | Incremental left-channel features, opt-in one-second button-triggered WAV capture, WAV header test, and PC capture utility; no upload or hardware verification yet. |
+| Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; quiet per-second RMS about 20-27 counts. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -61,7 +83,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
   against expected bytes generated with Python's `wave` module. The PC tool is
   `tools/capture_wav.py`; install `pyserial` and close PlatformIO Monitor while
   capturing.
-- Status: written, not tested on board; no upload performed.
+- Status: works on board (user-verified): 32000-byte PCM clips saved for clap, quiet-room, speech, music and cry-phone; quiet RMS about 20-27 counts. No upload performed by this documentation task.
 
 ## ES8388 register verification follow-up
 - The board's 0x0F readback (`0x20`) is consistent with the datasheet's
@@ -74,7 +96,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
   continues through mismatches, then has the log task print the complete
   table. Release builds fault on mismatches. `rt_spark_audio_debug` reports a
   warning and continues I2S/DMA/stat collection for readback-only mismatches.
-- Status: code updated, not tested on board; no upload performed.
+- At implementation: code updated, not tested on board; audio Stages A/B subsequently verified by the user. No upload performed by this documentation task.
 
 ## Stage 2 implementation session
 - What changed: Added FreeRTOS Kernel V10.3.1 under `lib/FreeRTOS-Kernel/`, its configuration and app tasks, reset-cause decoding/clearing, mutex-serialized USART logging, FreeRTOS interrupt-handler mapping, and Stage 2 README instructions.
@@ -115,7 +137,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 
 ## Stage 2 hardware verification and reset-log update
 - User verified the FreeRTOS behavior on hardware during a 5+ minute soak at 301 s and 426 s. Tick rate remained 1000 ticks/s, LED toggled every 500 ms, free heap and minimum-ever free heap remained 10784 B, and stack high-water marks were LED=204 words and log=312 words.
-- The reset observed around 426 s was caused by the user unplugging USB; reconnecting power produced the expected power-on reset and was not a firmware fault.
+- The reset observed around 426 s was caused by the user unplugging USB; the user confirmed a USB power cycle, not a firmware fault. The POR reset flag was not observed; see the open item below.
 - The boot-decoded reset cause is now retained and appended to each periodic log line as `reset=<cause>`.
 - Build command: `pio run -e rt_spark` (no upload).
 - Actual result, last 30 lines:
@@ -190,7 +212,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 
 ## Phase 2 Stage A hardware verification and Stage B implementation
 - User verified Stage A on the board: address 0x38 ACK, idle SCL=1 and SDA=1, measured half-period 5 us, and transaction duration 126 us.
-- Stage B adds the AHT21 driver, hardware-independent CRC/frame conversion and signed temperature formatting, an 8-record sensor queue with retries/fault recovery, and native unit tests. Status: written, not tested on board.
+- Stage B adds the AHT21 driver, hardware-independent CRC/frame conversion and signed temperature formatting, an 8-record sensor queue with retries/fault recovery, and native unit tests. At implementation: written, not tested on board; AHT21 subsequently verified by the user.
 - The retry policy is 3 attempts total per cycle, about 50 ms apart. After a failed cycle the task reports SENSOR_FAULT and retries every 10 s until recovery.
 - Native tests: `pio test -e native`; all 6 tests passed:
   ```text
@@ -238,12 +260,12 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 
 ## Stage 1 bring-up session summary
 - What changed (files added/modified): Added `platformio.ini`, `board/rt_spark_f407zg.json`, `include/stm32f4xx_hal_conf.h`, `include/clock_config.h`, `include/usart1_log.h`, `src/clock_config.c`, `src/stm32f4xx_it.c`, `src/usart1_log.c`, and `src/main.c`; updated `README.md` and this file.
-- Commands I ran or you asked me to run: `C:\Users\Lenovo\.platformio\penv\Scripts\pio.exe run -e rt_spark` (twice; the first attempt reported missing `url` and `vendor` in the custom board JSON, which were added before the successful build).
+- Commands I ran or you asked me to run: `pio run -e rt_spark` (twice; the first attempt reported missing `url` and `vendor` in the custom board JSON, which were added before the successful build).
 - Actual results (paste real build/flash/serial output, do not summarize or invent):
-  First build attempt:
+  First build attempt (local absolute path redacted):
   ```text
   UserSideException: Please specify name, url and vendor fields for
-  C:\dev\smart-baby-monitor-rtspark-1\board\rt_spark_f407zg.json
+  [repository root]\board\rt_spark_f407zg.json
   PIO_EXIT_CODE=1
   ```
   Successful build, last 30 lines:
@@ -298,7 +320,7 @@ Phase 4 PC classifier, Step 1 complete; Step 2 awaiting approval
 - Wi-Fi module identity and behavior are still unconfirmed.
 
 ## Resolved items
-- Reset cause reporting: decoded POR, PIN, SFT, IWDG, WWDG, BOR and LPWR flags are cleared after capture. The reset seen around 426 s was a power-on reset after USB unplug/replug, not an unexplained firmware reset.
+- Reset cause reporting: decoded POR, PIN, SFT, IWDG, WWDG, BOR and LPWR flags are cleared after capture. The reset seen around 426 s was caused by the user unplugging/replugging USB, not an unexplained firmware reset. This does not verify the POR flag.
 
 ## VERIFY pins still unconfirmed
 - LCD data address `0x68040000` remains computed and must be verified with a display test.
@@ -317,7 +339,7 @@ Review the Phase 4 Step 1 baseline report in docs/ml/step1-results.md and approv
 - Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.
 - Added AP3216C reset/configuration and ALS range readback, burst read of IR/ALS/proximity registers, and explicit IR overflow status. Lux uses range 1 at 0.36 lux/count. ICM-20608-G checks WHO_AM_I=0xAF, logs an unexpected actual value, configures +/-2 g and +/-250 dps, and reads a 14-byte burst beginning at 0x3B.
 - Added a combined 100 ms polling task (ICM each cycle; AP3216C every fifth), publishing an 8-record queue every 500 ms with board-motion latch and drop count. PG12/PG13 are unused. Missing or invalid sensor data remains a fault status.
-- Status: written, not tested on board. No upload was performed.
+- At implementation: written, not tested on board. ICM-20608-G subsequently verified by the user; AP3216C dark-box glitch remains open. No upload was performed.
 - Native command: `pio test -e native`; all 10 tests passed:
   ```text
   test\test_aht21\test_main.c:107: test_python_reference_frame [PASSED]
@@ -443,7 +465,7 @@ Review the Phase 4 Step 1 baseline report in docs/ml/step1-results.md and approv
   Silence threshold RMS <0.0001 full scale after DC removal; all per-class
   silent/incomplete drops and counts are in docs/ml/step1/counts.csv.
 - Fold-4-only threshold 0.989038348197937: confusion matrix [[3231,37],[34,34]]
-  (noncry/cry order), precision 0.478873, recall 0.5, F1 0.489209, FPR 0.011322.
+  (noncry/cry order), precision 0.4788732394, recall 0.5, F1 0.4892086331, FPR 0.0113219094.
   Full evidence, limitations and confusers: docs/ml/step1-results.md.
 - Checks: python -m unittest discover -s ml/tests -v: 11 tests passed;
   python -m pip check: no broken requirements; python -m ml.step1: completed.
