@@ -1,7 +1,60 @@
 ﻿# Project Progress
 
 ## Current phase
-Phase 4 PC classifier, Step 2A complete; final verification passed, commit/push approved
+Session 03 Stage 1 RW007 identification is verified on hardware: SPI2 /128 at
+328125 Hz; INIT, GET_SN (32 bytes), and GET_VSR (24 bytes) succeeded; final PoC
+state was IDENTIFIED. Wi-Fi association and network functionality are not
+verified.
+Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed.
+
+## Session 03 Stage 1: RW007 identification
+- Current branch `feature/wifi-rw007-poc`; the reviewed milestone is committed
+  locally and has not been pushed. The isolated PoC environment remains
+  separate from default `rt_spark`; no networking or boot-pin changes were made.
+  The /128 image was uploaded and verified in the prior user-authorized upload
+  step; this finalization task did not flash firmware.
+- Reference remains pinned to 94df57f856bc2e8661022a379aa1c3d6a3bc5149
+  (Apache-2.0). Module identity and installed firmware are still unconfirmed.
+- Earlier /128 diagnostic evidence: initial phase-1 RX was all zero and
+  BAD_HEADER. Active diagnostic poll 1 (sequence 2) returned a valid phase-3
+  header with matching magic and sequence field 0. Poll 2 (also sequence 2)
+  returned a recognizable phase-4 header echoing 2, while original INIT used
+  sequence 1. The polls never performed phase 2; identification failed. This
+  evidence is recorded in [wifi/rw007-poc.md](wifi/rw007-poc.md).
+- The bounded recovery implementation removes those active diagnostic polls.
+  Each logical command allocates one sequence and makes at most three full
+  bounded attempts with the same sequence and packet. Later user-provided logs
+  confirm successful INIT and GET_SN exchanges using this path. Invalid phase
+  3 never proceeds to phase 2; phase 4 must echo the sequence. Payload and
+  padded RX lengths, reset sequence and boot selection remain protected.
+- Compact phase headers, stage, sequence, HAL status, IRQ snapshots and ticks
+  are stored in a fixed three-attempt RAM trace. Failure/retry traces enter the
+  USART1 queue only after CS and mutex release; each queue wait is capped at
+  20 ms. Trace and queue losses are counted. The initial implementation was
+  unflashed at that checkpoint; subsequent user logs confirm INIT, GET_SN and
+  GET_VSR. No content bytes are logged.
+- Checks for this revision: native suite 52/52 passed. `rt_spark_wifi_poc`,
+  `rt_spark_wifi_poc_slow` and `rt_spark` builds passed; see the Wi-Fi report for
+  actual memory totals and warnings. No commit or push.
+- AP3216C glitch remains OPEN. Sensor/audio/ML implementations are preserved;
+  fold 5 and independent classifier hardware evaluation were untouched.
+
+### Final user-verified identification result
+- Hardware report at SPI2 /128 (328125 Hz): INIT attempt 1 received an all-zero
+  header and returned BAD_HEADER. Attempt 2 succeeded using the same transaction
+  sequence; `cmd=0 result=OK submit_seq=1 response_seq=2`.
+- GET_SN `cmd=4` returned OK with 32 validated bytes; its contents were not
+  logged. GET_VSR `cmd=5` returned OK with 24 bytes.
+- Final report: `state=IDENTIFIED error=OK ready=1 IRQ=22 heap=23976 min=23976
+  HWM=482 dropped=4 trace_lost=0 trace_overflow=0`.
+- `IDENTIFIED` confirms the PoC's bounded identity queries and local response
+  validation only. It does not establish Wi-Fi association, DHCP, TCP, TLS or
+  internet/backend connectivity. The AP3216C glitch remains open.
+- Software checks for this documentation/verification milestone: native suite
+  68/68 passed; `rt_spark_wifi_poc`, `rt_spark_wifi_poc_slow`, and `rt_spark`
+  builds passed without warnings. Memory: PoC 36,956 B RAM / 21,336 B flash;
+  slow PoC same; release 36,508 B RAM / 32,468 B flash. `git diff --check`
+  passed. No firmware was flashed during this task.
 
 ## Repository handoff and pending work
 - Handoff: [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); Phase 4 Step 1 completed
@@ -38,6 +91,7 @@ Phase 4 PC classifier, Step 2A complete; final verification passed, commit/push 
 | AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
 | Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
 | Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; quiet per-second RMS about 20-27 counts. |
+| RW007 SPI / Stage 1 identification | works on board (user-verified) | SPI2 /128 at 328125 Hz; INIT attempt 1 all-zero BAD_HEADER, attempt 2 success using sequence 1; GET_SN=32 bytes; GET_VSR=24 bytes; final state IDENTIFIED. Association and network connectivity remain unverified. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -333,7 +387,12 @@ Phase 4 PC classifier, Step 2A complete; final verification passed, commit/push 
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Complete the approved Step 2A commit/push after final verification, then await direction. No further training, Step 2B or fold-5 evaluation without separate approval. The AP3216C dark-box issue and RW007 Wi-Fi proof of concept remain open.
+Proceed to the next Wi-Fi milestone: implement bounded callback parsing and
+explicit station-mode support, with native protocol tests before hardware
+verification. The exact user-verified identification result is recorded above.
+Do not infer association or networking from `IDENTIFIED`. The
+AP3216C glitch remains open. No push until the final report is reviewed; no ML
+work, Step 2B or fold-5 evaluation is authorized.
 
 ## Phase 2 Stage 2 I2C2 sensors implementation
 - Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.
@@ -516,3 +575,98 @@ Complete the approved Step 2A commit/push after final verification, then await d
   and push to origin/feature/ml-pipeline after passing final checks.
 - Fold 5 and independent hardware testing remain sealed; AP3216C and RW007
   remain unresolved. No additional tuning, firmware changes, upload or Step 2B.
+
+## Session 03: GET_SN response-parser diagnostics
+- User-reported hardware evidence: INIT attempt 1 returned an all-zero phase-3
+  header and BAD_HEADER; attempt 2 completed phase 3 and phase 4 with sequence 1,
+  then cmd 0 returned OK (0 bytes, stage 5). GET_SN cmd 4 then returned
+  BAD_LENGTH (0 bytes, stage 5, reported sequence 4). Its phase-4 header
+  advertised 52 bytes; the GET_SN destination capacity at that time was 24.
+  A later user-provided parser log confirmed reason 7: outer length 44, type 5,
+  command 4, nested value length 32, remote result 0, submit sequence 3 and
+  response sequence 4.
+- Added stable numeric parser reason codes and a parsed-fields mask, with safe
+  bounds checks before reading nested response fields. Rejections still return
+  the existing status and copy no partial value. The next capacity-fix entry
+  records the new 32-byte GET_SN limit. PoC logs distinguish command-submission
+  and response-exchange sequences. Serial-number bytes, MAC addresses and
+  response payload bytes are not logged.
+- Native tests: **60/60 passed**, including the synthetic consistent 52-byte
+  response with 32 value bytes, capacity rejection/canary checks, malformed
+  outer/nested/minimum lengths, unavailable-field indicators, exact-capacity
+  acceptance, and transport padding at 51/52/53 bytes.
+- Builds passed: `rt_spark_wifi_poc` RAM 36,956 B / flash 21,272 B;
+  `rt_spark_wifi_poc_slow` RAM 36,956 B / flash 21,272 B; `rt_spark` RAM
+  36,508 B / flash 32,468 B. The PoC and release builds reported three unused
+  `Banks` parameter warnings in cached STM32Cube HAL flash-extension source;
+  no RW007 project-source warnings. The slow incremental build showed no
+  warnings.
+- The parser diagnostic above was tested on hardware; at that checkpoint the
+  32-byte capacity correction below was **not yet tested on hardware**.
+  Subsequent user-provided output confirms INIT and GET_SN success; GET_VSR is
+  the current unresolved command. No upload, commit, push, networking work, ML
+  modification or fold-5 evaluation occurred. AP3216C glitch remains open.
+
+## Session 03: GET_SN 32-byte capacity correction
+- Pinned protocol review: GET_SN is command 4 and `rw007_resp` stores `cmd`,
+  `len`, `result` then a variable-length value. The observed 52-byte packet
+  consists of the 8-byte transport envelope, 12-byte response metadata and
+  32-byte value. The upstream `rw007_sn_get(char sn[24])` API and
+  `spi_get_data` copy without a destination-capacity check, so the 24-byte API
+  buffer is not treated as proof that 32 bytes fit safely.
+- The prior PoC worker had `value[25]` and passed capacity 24; its extra byte
+  was only enough for a terminator, not the observed value. It now uses an
+  opaque 32-byte `uint8_t` destination. `RW_CMD_SN_MAX_VALUE_SIZE=32` is based
+  on the confirmed response and enforced inside the parser; values over 32 are
+  rejected with reason 11 even if a caller supplies a larger buffer. Values
+  are not treated as C strings or printed. Transport maximum and packet checks
+  remain 1,528 bytes; phase/sequence checks and bus behavior are unchanged.
+- Native suite: **62/62 passed**. New independent fixtures verify the 52-byte
+  response with 32 nonzero, non-NUL-terminated bytes, exact-capacity acceptance,
+  rejection with a 31-byte destination, rejection of a 33-byte GET_SN value,
+  malformed outer/nested lengths, and canary preservation/no partial copy.
+- Builds passed: `rt_spark_wifi_poc` RAM 36,956 B / flash 21,288 B;
+  `rt_spark_wifi_poc_slow` RAM 36,956 B / flash 21,288 B; `rt_spark` RAM
+  36,508 B / flash 32,468 B. Final incremental builds produced no warnings.
+- At that checkpoint the capacity correction was written but not tested on
+  hardware. Subsequent user-provided output confirms the 32-byte GET_SN success.
+  No firmware upload, commit or push occurred at that checkpoint. Full
+  identification and networking are not claimed; AP3216C remains open.
+
+## Session 03: GET_VSR capacity and networking roadmap (pre-verification checkpoint)
+- User hardware evidence: INIT command 0 succeeded; GET_SN command 4 succeeded
+  with a 32-byte value. GET_VSR command 5 returned `BAD_LENGTH reason=7` for a
+  structurally consistent 44-byte response: outer length 36, value length 24,
+  remote result 0, and caller capacity 16. SPI exchanges and the two-phase
+  handshake were working in that run. No response payload was logged.
+- Software correction defines `RW_CMD_VERSION_MAX_VALUE_SIZE=24`, based only
+  on that observed module response. The physical destination remains 32 bytes;
+  command 5 passes a logical capacity of 24. The parser rejects values above
+  24 before copying. Version-text validation checks the complete explicit
+  length, allows printable ASCII and an optional final NUL, and rejects
+  embedded NUL/nonprintable bytes. GET_SN's 32-byte behavior and the generic
+  1,528-byte packet bounds are unchanged. At this checkpoint, the correction
+  had not yet been hardware-tested; the later verification below supersedes it.
+- Added native fixtures for exact 24-byte command-5 acceptance, capacity 23,
+  25-byte rejection, non-NUL-terminated binary bytes, text validation,
+  malformed outer/nested lengths, no partial copy and canary preservation.
+  Existing GET_SN and INIT tests remain in the suite.
+- The pinned-reference audit identifies SET_MODE=1, optional SCAN=6, JOIN=7,
+  DISCONNECT=9, callback packets, and station Ethernet data type 1. The source
+  does not specify portable JOIN/SET_MODE payload layouts, fixed scan callback
+  lengths, or a link-status query. DHCP and TCP belong on a host stack such as
+  lwIP; backend traffic needs host-side authenticated TLS. No networking code
+  was added. See `docs/wifi/rw007-poc.md` for the command audit and roadmap.
+- Status at this checkpoint: INIT and GET_SN were hardware-verified; GET_VSR acceptance,
+  full module identification, Wi-Fi association, IP configuration, TCP/TLS and
+  reconnect behavior remain unverified. AP3216C glitch remains open. No board
+  flash, commit, push, ML change or fold-5 evaluation occurred.
+- Next action at this checkpoint: review the software-only correction, then
+  perform one controlled hardware run for GET_VSR. The final user-verified
+  result and current networking milestone are recorded at the top of this file.
+- Verification output: native tests **68/68 passed**. `rt_spark_wifi_poc`
+  passed with RAM 36,956 B / flash 21,336 B; `rt_spark_wifi_poc_slow` passed
+  with the same sizes; `rt_spark` passed with RAM 36,508 B / flash 32,468 B.
+  No warnings were emitted by these runs. `git diff --check` passed. PlatformIO
+  was invoked as `py -m platformio` because `pio` was not on this shell's PATH;
+  the existing cached CLI was used, with no package installation or upload.

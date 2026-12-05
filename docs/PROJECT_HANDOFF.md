@@ -1,6 +1,80 @@
 # Project handoff
 
-## Current checkpoint: Phase 4 Step 2A verified for commit
+## Current checkpoint: Session 03 RW007 identification verified
+
+- Current branch `feature/wifi-rw007-poc`; this reviewed milestone is committed
+  locally and not pushed. No merge, ML change or fold-5 evaluation occurred.
+  The /128 PoC image was uploaded and verified under the prior user-authorized
+  upload request; no board flash was performed during this finalization task.
+- `rt_spark_wifi_poc` remains isolated from the release application. It uses the
+  pinned RW007 reference commit 94df57f856bc2e8661022a379aa1c3d6a3bc5149
+  (Apache-2.0). No networking or boot-selection changes were made.
+- Earlier /128 diagnostic evidence: initial INIT sequence 1 received 16 zero
+  bytes. Diagnostic poll 1 sent sequence 2 and received a phase-3 header with
+  matching magic and sequence field 0. Poll 2, also sequence 2, received a
+  phase-4 header echoing 2; it did not match INIT sequence 1. The polls never
+  completed phase 2. The subsequent complete-exchange run supersedes this
+  failure observation for INIT and GET_SN.
+- The bounded recovery implementation removes additional active phase-1
+  diagnostic polls and implements at most three complete attempts for one
+  command, reusing the command packet and one sequence. Later user hardware
+  logs confirm successful INIT and GET_SN transactions. Invalid phase 3 stops
+  that attempt before phase 2; phase 4 sequence and lengths remain validated.
+  Reset and boot selection are unchanged.
+- Failure/retry attempts retain compact TX/RX phase headers, stage, sequence,
+  HAL status, IRQ snapshots and timestamps in a fixed three-entry RAM trace.
+  Trace lines are queued only after CS and SPI mutex release; bounded queue
+  waits and explicit trace/log loss counters avoid protocol-time UART output.
+- Verification: native suite 52/52 passed. Builds passed for `rt_spark_wifi_poc`,
+  `rt_spark_wifi_poc_slow` and `rt_spark`; the first PoC build was rerun after
+  removing its sole project warning. See [RW007 PoC](wifi/rw007-poc.md) for
+  final memory totals and HAL warnings.
+- New user hardware evidence: INIT attempt 1 returned an all-zero phase-3
+  header; attempt 2 completed phase 3 and phase 4 with sequence 1, then INIT
+  returned OK with zero bytes at stage 5. GET_SN (`cmd=4`) returned BAD_LENGTH
+  at stage 5 with reported sequence 4. Its phase-4 header advertised 52 bytes;
+  the caller capacity at that time was 24 bytes. A later user-provided parser
+  log confirmed `reason=7 rx=52 cap=24 outer=44 type=5 cmd=4 value=32 remote=0
+  fields=1F submit_seq=3 response_seq=4`.
+- The pinned reference defines GET_SN as command 4 and has a response value
+  following `cmd`, `len` and `result`. Its `char sn[24]` helper copies the
+  response length without checking the destination capacity. The current PoC
+  uses an opaque 32-byte destination and enforces `RW_CMD_SN_MAX_VALUE_SIZE=32`
+  in the parser, based on the confirmed module response. A 33-byte GET_SN value
+  is rejected even with a larger caller buffer. No truncation, C-string use,
+  serial value, MAC address or response payload is logged.
+- Phase/sequence checks, 1,528-byte transport bounds, padding checks, bounded
+  retries, timeouts and bus cleanup remain intact. The new parser reason and
+  binary-response fixtures do not alter transport behavior.
+- Latest software checks: native 62/62 passed. `rt_spark_wifi_poc` passed
+  (36,956 B RAM, 21,288 B flash), `rt_spark_wifi_poc_slow` passed (same), and
+  `rt_spark` passed (36,508 B RAM, 32,468 B flash). Final incremental builds
+  showed no warnings. No upload had been performed at that earlier checkpoint;
+  the later user-authorized /128 upload and verification are recorded below.
+- The user-provided hardware run at SPI2 /128 (328125 Hz) confirms INIT, GET_SN
+  and GET_VSR acceptance. INIT attempt 1 had an all-zero BAD_HEADER; attempt 2
+  succeeded with the same transaction sequence (`cmd=0 result=OK stage=5
+  submit_seq=1 response_seq=2`). GET_SN returned 32 bytes and GET_VSR returned
+  24 bytes.
+  Final output was `state=IDENTIFIED error=OK ready=1 IRQ=22 heap=23976
+  min=23976 HWM=482 dropped=4 trace_lost=0 trace_overflow=0`.
+- The response parser accepts the evidence-bounded 32-byte GET_SN and 24-byte
+  GET_VSR values while preserving 1,528-byte transport limits, nested length
+  validation and no-partial-copy rejection. Serial, version and MAC contents
+  are not logged. `IDENTIFIED` means all fixed query checks passed; it does not
+  establish association, DHCP, TCP, TLS or internet/backend connectivity.
+- The networking audit and next milestone are in the [RW007 PoC notes](wifi/rw007-poc.md):
+  bounded callback parsing and explicit station-mode support. Association and
+  data networking are not implemented. The exact returned version text remains
+  unlogged. AP3216C glitch remains OPEN.
+- Current software verification: native tests **68/68 passed**;
+  `rt_spark_wifi_poc` RAM 36,956 B / flash 21,336 B,
+  `rt_spark_wifi_poc_slow` RAM 36,956 B / flash 21,336 B, and release
+  `rt_spark` RAM 36,508 B / flash 32,468 B. All three builds passed without
+  warnings; `git diff --check` passed. The prior /128 firmware upload was
+  user-authorized; this finalization task performed no upload.
+
+## Previous checkpoint: Phase 4 Step 2A verified for commit
 
 - Final verification started at `da70cd3` on `feature/ml-pipeline`. The user
   approved the Step 2A commit and push after passing checks. Step 1 remains
@@ -137,7 +211,7 @@ validation data before one final fold-5 evaluation. Do not retune using that res
 | Task | Status / required next work |
 |---|---|
 | AP3216C sensor glitch | Open: in a closed dark box about half the samples showed simultaneous ALS +256, proximity +16 and IR +4 counts. Read/latch cause remains unconfirmed. Diagnostic environment `rt_spark_ap3216c_debug` exists; revisit before final testing. |
-| RW007 Wi-Fi proof of concept | Confirm module identity, firmware/protocol and SPI2 operation, including shared-bus coordination. No verified connectivity yet. |
+| RW007 Wi-Fi proof of concept | INIT, GET_SN and GET_VSR response validation are user-verified. Wi-Fi association, DHCP, TCP/TLS and connectivity remain unverified. |
 | CNN training and validation | Step 2A completed, reviewed and verified for commit; seed 2026 selected from the fixed three-seed experiment. Further experiments and Step 2B/final evaluation require separate approval. |
 | Independent hardware classifier testing | Pending: requires at least 20 unique unseen cry clips and 20 unique unseen non-cry clips, captured through the board and evaluated with the frozen classifier. Capture verification and phone playback do not establish real-world cry-classifier performance. |
 | Backend | Pending implementation and validation of the service and event path. |
@@ -149,8 +223,10 @@ selection and earlier classifier experiments. Repeated playback, crops or augmen
 copies of a source do not count as additional unique clips. Keep this hardware
 test set separate from ESC-50 fold 5 and do not tune the classifier on it.
 
-Next action after the approved Step 2A commit/push: await direction. Do not
-start Step 2B or evaluate fold 5 without separate approval. Preserve the existing
+Next action: begin the bounded callback and station-mode support milestone
+after reviewing this committed state. Keep user credentials local and do not
+claim connectivity until association, DHCP, TCP and TLS are separately tested.
+Do not start Step 2B or evaluate fold 5 without separate approval. Preserve the existing
 POR-flag hardware uncertainty and other
 hardware verification items in [PROGRESS.md](PROGRESS.md).
 

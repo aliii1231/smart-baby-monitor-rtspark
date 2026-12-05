@@ -13,6 +13,10 @@
 #define HAL_PWR_MODULE_ENABLED
 #define HAL_TIM_MODULE_ENABLED
 #define HAL_UART_MODULE_ENABLED
+#ifdef RW007_POC
+#define HAL_SPI_MODULE_ENABLED
+#define HAL_IWDG_MODULE_ENABLED
+#endif
 
 #ifndef HSE_VALUE
 #define HSE_VALUE 8000000U
@@ -83,6 +87,10 @@
 #include "stm32f4xx_hal_pwr.h"
 #include "stm32f4xx_hal_tim.h"
 #include "stm32f4xx_hal_uart.h"
+#ifdef RW007_POC
+#include "stm32f4xx_hal_spi.h"
+#include "stm32f4xx_hal_iwdg.h"
+#endif
 
 #ifdef USE_FULL_ASSERT
 #define assert_param(expr) ((expr) ? (void)0U : assert_failed((uint8_t *)__FILE__, __LINE__))

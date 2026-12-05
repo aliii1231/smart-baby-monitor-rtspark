@@ -1,0 +1,810 @@
+# Session 03 Stage 1: RW007 identification
+
+**Hardware-verified identification:** SPI transport, INIT, GET_SN (32-byte
+value), and GET_VSR (24-byte value) completed successfully at SPI2 /128,
+328125 Hz. The user reported final state `IDENTIFIED`. This records command
+identification only; association and network operation remain unimplemented.
+The slow image was uploaded and verified in the prior user-authorized upload
+step; no upload is performed in this finalization task.
+Branch `feature/wifi-rw007-poc` was created from clean `feature/ml-pipeline`
+at `75ddafa`. A local commit is authorized after verification; no push is
+authorized before the final report is reviewed.
+
+Scope: reset, SPI transport, INIT, serial number, firmware version and MAC
+queries only. No networking stack, association, scanning, credentials, OTA,
+DHCP, TCP, HTTP or MQTT. The fixed RW007 identification queries are verified;
+the exact version text is not included in logs, and network functions remain
+unverified.
+
+## Hardware
+
+Ground truth: [hardware-facts.md](../hardware-facts.md), sections 6/7,
+cross-checked against [RT-Spark HW1.1 schematic](../RT-Spark-schematic-HW1.1.pdf),
+PDF pages 3 (MCU), 5 (flash), 8 (RW007), dated 2023-06-10.
+
+| Signal | STM32 pin | Use |
+|---|---|---|
+| SPI2 SCK | PB13, AF5 | Mode 0 clock |
+| SPI2 MISO | PC2, AF5 | Module to MCU |
+| SPI2 MOSI | PC3, AF5 | MCU to module |
+| RW007 CS | PF10 | Software active-low select |
+| INT/BUSY | PG11 | Readiness input; then falling-edge EXTI |
+| nRST | PG15 | Active-low reset |
+| W25Q128 CS | PB12 | Always high in this PoC |
+
+SPI2 is shared with flash, not SDIO. U12 CLK and nCS also carry BOOT0/BOOT1
+labels. The CS net also connects to nCS_INT0/1. Module power is +3V3;
+there is no host power-switch net. LOG_TX/LOG_RX are unconnected.
+Supply stability, pin operation and MISO tri-state behavior are not measured.
+
+## Pinned protocol and boot decision
+
+Reference commit: **94df57f856bc2e8661022a379aa1c3d6a3bc5149**,
+Apache-2.0. See [attribution](../attribution.md) and retained licence.
+
+An old RW007 guide describes BOOT0=1/BOOT1=0 for SPI and 1/1 for UART.
+However, upstream commit **9736fb5be5959c0517ddada0d76182e29c270b0b**
+explicitly changes the protocol for firmware 2.0.x and removes those strap
+writes, stating fixed SPI mode. The pinned current STM32 example retains
+that sequence. This implementation targets that protocol family; it does
+not combine old strap behavior with a new protocol or probe unknown modes.
+
+Initialization establishes both CS outputs high, holds PG15 low, keeps SCK
+low as GPIO and PG11 input with pull-down. It then holds reset for 100 ms,
+releases reset, polls PG11 high every 5 ms for at most 3 s, and waits 200 ms
+to settle. It configures SPI2 AF5, then PG11 pull-up/falling-edge EXTI at
+NVIC priority 6. All these durations are reference-based or conservative
+host deadlines, not measured module requirements. Readiness failure leaves
+both chip selects high and logs FAULT. Older firmware is unsupported until
+identified separately; there is no automatic strap fallback or reflashing.
+
+## Transport and validation
+
+SPI master mode 0, 8 bits, MSB first, software NSS. The default environment
+uses /64 (656250 Hz calculated from PCLK1=42 MHz). The controlled slow build
+uses /128; the user-reported board rate was 328125 Hz.
+One FreeRTOS mutex protects bus configuration, reset and each transfer phase;
+mutex acquisition is limited to 50 ms. Future flash clients must use this
+same bus module/mutex, with a device-specific interface added at that time.
+No flash driver or flash write/erase is introduced here.
+
+Headers are serialized byte-by-byte, little-endian, without C bitfields or
+RT-Thread structures. Header byte 1 is `(phase << 4) | ready`; sequence is
+at bytes 4/5, packet length at 6/7. Master magic words are 0x67452301 and
+0xEFCDAB89; slave magic words are 0x98BADCFE and 0x10325476.
+Phases are master command/data 1/2 and slave command/data 3/4.
+Phase 1 checks magic/type; phase 2 also checks the echoed sequence, matching
+the reference. Sequences cycle 1..65533. Nonzero lengths must be 8..1528.
+
+Each phase owns CS and the mutex. The header and payload in phase 2 remain
+under one CS assertion. Payload clocks round up to four-byte alignment;
+TX storage is a fully zero-padded 1528-byte buffer, RX is another 1528 bytes.
+SPI calls time out after 50 ms. The mutex is released before each 100 ms
+IRQ wait. Stale notifications are cleared before phase-1 CS release only;
+phase-2 completion notifications are preserved even if they arrive early.
+The ISR increments a counter and sends a FreeRTOS task notification only.
+
+Commands are INIT=0, GET_SN=4, GET_VSR=5 and MAC_GET=2, with no arguments.
+Each command packet has payload length 8, type 4, command u32 and zero
+argument length u32. Responses must have packet type 5, matching command,
+consistent nested lengths, zero remote result and bounded data. Unrelated
+responses/callbacks do not count as success. GET_SN must contain a nonempty
+bounded opaque value; it is not interpreted as text. Version is nonempty
+printable text; MAC must be nonzero, nonbroadcast and unicast.
+The pinned reference API declares a 24-byte SN buffer and a 16-byte version
+buffer, but its response helper copies the returned length without checking
+the SN buffer capacity. The observed module returned 32 SN bytes, so this PoC
+uses an opaque 32-byte GET_SN destination and enforces 32 bytes as its
+evidence-based command maximum; larger values fail closed. GET_VSR is now
+limited to 24 bytes based on the structurally consistent response observed on
+this board; this is a local PoC support ceiling, not a protocol-wide maximum.
+MAC accepts 6 bytes or the header union's 8-byte padded representation.
+
+Each logical command keeps one packet and one allocated sequence across at most
+three bounded transport attempts. Subsequent exchanges only drain responses
+until a 2 s command deadline. Retries stop once payload clocks begin, because
+the remote command may already have been accepted. Any remaining timeout,
+malformed header, backpressure or remote failure reports FAULT; there is no
+unbounded retry or silent success.
+The user verified the fixed identification command sequence, including the
+initial bounded retry described below. SET_MODE is deliberately omitted; this
+task does not enable station/AP operation.
+
+## Tasks, logging and watchdog
+
+The opt-in environment uses its own main, a priority-2 worker (768 stack
+words) and priority-1 log task (512 words). It reuses clock configuration,
+TIM6 HAL tick, FreeRTOS SysTick and USART1 code. Only the log task writes
+USART1 after scheduler start. A 12-record queue carries bounded messages;
+overflow increments a dropped-log counter. Sensor/audio tasks are not
+started in this standalone environment; their source and release behavior
+are preserved. Default environment remains `rt_spark`.
+
+Logs include command/result, stage, sequence, last received header on fault,
+IRQ count, readiness pin, free/minimum heap, worker stack HWM and log drops.
+Only all successful queries permit the runtime `IDENTIFIED` state. There is
+no serial evidence yet; the compiled state name is not a hardware claim.
+
+IWDG uses /64 and reload 3999: nominal 8 s at 32 kHz LSI, tolerance-dependent
+and not measured. Only the worker refreshes it between commands/heartbeats.
+Fault reporting remains alive and feeds it; a hung worker causes a reset.
+Fatal allocation/stack hooks halt; after watchdog startup this causes reset.
+Before watchdog startup a fatal halt needs manual reset. IWDG is not frozen
+for debugger pauses. Boot logs include raw RCC_CSR for diagnostic resets.
+
+## Checks performed
+
+## Stage 1B diagnostics after first hardware failure
+
+Previously observed board output was `reset=OK ready=1 SPI2=656250 Hz`, then
+INIT failed `BAD_HEADER` at stage 1 with 16 zero RX bytes and IRQ=0 at the
+failure line. This is the hardware observation; the diagnostics below are newly
+implemented and have not been flashed or tested on the board.
+
+The worker queues PG11 and IRQ checkpoints for reset assertion, reset release,
+readiness, CS assertion, before and after the first SPI exchange. For a first
+header failure it logs the complete intended 16-byte TX header, the received
+header, classification (ALL_ZERO/NONZERO/INVALID), stage, sequence, error,
+HAL status, PG11 and IRQ count. Logging stays out of IRQ handlers and reaches
+USART1 through the existing log task.
+
+At this earlier diagnostic stage, `rt_spark_wifi_poc_slow` selected /128 and
+could send up to two extra phase-1 samples after BAD_HEADER. Those samples were
+active protocol traffic and could affect module state. The latest recovery
+implementation removes these polls from both environments; the slow build now
+differs only by its /128 prescaler. Reset and boot selection remain unchanged.
+
+Interpretation: ALL_ZERO means all sampled MISO bits were low; it cannot tell
+apart wrong wiring, disabled module output or a compatible electrical idle.
+NONZERO means a valid expected response header; INVALID means nonzero data
+failed framing/sequence/length checks. HAL_OK only confirms the local SPI
+operation completed. PG11 high and IRQ edges are independent status evidence,
+not proof the module accepted a header. The installed RW007 variant/firmware is
+still unidentified, so fixed-SPI 2.x compatibility remains uncertain.
+
+### User-provided /128 hardware response and full-header diagnostics
+
+The user-provided `/128` run reported PCLK1=42000000, CR1=0x0334, BR=6,
+divisor=/128, calculated SPI2=328125 Hz, CPOL=0, CPHA=0, MSB-first, and 2-line
+duplex. The initial phase-1 response was 16 zero bytes and BAD_HEADER. The two
+diagnostic poll logs showed only their first four RX bytes:
+
+```text
+poll 1: 00 30 04 00, previous class=1, SPI status=OK, IRQ=2
+poll 2: 00 41 04 00, previous class=2, SPI status=OK, IRQ=3
+final: IRQ=4, dropped=6
+```
+
+The old `class=1` meant the complete buffer passed the phase-3 parser (phase,
+magic words and length); it did not check phase-3 sequence. Prefix `0x30`
+encodes phase 3 with SRDY clear, and `0x04` encodes four slave RX buffers and
+zero slave TX buffers under the pinned little-endian bitfield layout. The old
+`class=2` meant the complete buffer failed the *expected phase-3* parser. Its
+prefix `0x41` indicates phase 4 with SRDY set, but because the remaining 12
+bytes were not logged, phase-4 magic, sequence and length could not be checked.
+The earlier logs therefore do not establish that poll 2 was a valid phase-4
+header. SPI status OK only means the local HAL transfer completed. Neither
+class means module identification succeeded.
+
+That earlier diagnostic implementation recorded all 16 bytes and decoded
+phase-3 and phase-4 candidates, but its extra polls could alter module state.
+It has been superseded by transaction-attempt tracing described below.
+
+The reported `dropped=6` came from six failed zero-wait sends to the old
+12-record log queue. The worker's higher priority and burst of checkpoints,
+header and poll messages can fill that queue before the logger transmits them.
+The count does not identify which six records were lost, so it cannot prove
+which polls ran from serial output alone.
+
+The protocol reference's normal flow is phase 1, wait for the interrupt,
+phase 2 with the same transaction sequence, then check phase 4 and any bounded
+payload. The reference does not wait for a falling PG11 edge before initial
+phase 1; startup waits for ready high and a settle interval. A logic analyzer on
+PF10 CS, PB13 SCK, PC3 MOSI, PC2 MISO and PG11 can correlate wire responses
+with IRQ timing.
+
+Earlier diagnostic-poll log format (superseded):
+
+```text
+RW007 hdr=poll1 txseq=<n> RX=<16 bytes>
+RW007 meta=poll1 zero=<0|1> type=<n> flags=0x<n> ready=<0|1> rxbuf=<n> txbuf=<n> expect=<transaction-seq> seq=<n> len=<n> magic=<m1>/<m2> p3=<status> p4=<status>
+RW007 snap=poll1 SPI=<status> HAL=<n> PG=<before>><after> IRQ=<before>><after> tick=<before>><after> drop=<n> hlost=<n>
+```
+
+Current software verification (diagnostic firmware has not been reflashed):
+`pio test -e native` passed 47/47. `rt_spark_wifi_poc` and
+`rt_spark_wifi_poc_slow` both built successfully with RAM 36608/131072 B and
+flash 21224/1048576 B. `rt_spark` built successfully with RAM 36508/131072 B
+and flash 32468/1048576 B. `git diff --check` passed. The initial full builds
+showed three existing unused-parameter warnings in the cached STM32Cube HAL
+flash-extension source; no project-source warnings were reported.
+
+### Second physical test and SPI rate reporting correction
+
+The second user-provided hardware log again showed reset OK, PG11 ready high,
+HAL status 0, and an all-zero phase-1 RX header. It reported `SPI2=1050000 Hz`.
+That number came from a software calculation bug: `SPI_BAUDRATEPRESCALER_64`
+is an encoded CR1.BR value, not the integer divisor 64. Dividing PCLK1 by the
+encoded value gave 1.05 MHz. The SPI configuration itself remained /64. Rate
+reporting now reads CR1.BR and decodes 000..111 as /2 through /256; the rate is
+computed from the actual CR1 bits and PCLK1. At PCLK1=42 MHz this gives
+656250 Hz for /64 and 328125 Hz for /128. These are calculations, not pin
+measurements.
+
+The log now includes PCLK1, CR1, BR encoding, decoded divisor, CPOL, CPHA,
+bit order and duplex mode. The PG11 EXTI handler stores the latest HAL tick
+with its IRQ count; task logs report the count and last tick outside the ISR.
+The reset sequence, /64 default, CS timing, phase framing and boot selection
+are unchanged. The second test's two IRQ edges occurred after the immediate
+first-header failure log; their exact edge times were not present in that log.
+
+### Latest user-provided /64 hardware result and slow comparison build
+
+The latest hardware log confirms the corrected rate report against the
+peripheral configuration: `PCLK1=42000000`, `CR1=0x032C`, `BR=5`, decoded
+divisor `/64`, and calculated `SPI2=656250 Hz`. It also reports `CPOL=0`,
+`CPHA=0`, MSB-first, and 2-line duplex. This is a register-based frequency
+calculation, not a logic-analyzer measurement. The first exchange still failed:
+`BAD_HEADER`, stage 1, sequence 1, HAL status 0, PG11 high, and 16 zero RX
+bytes. IRQ count was 0 at that immediate failure log; the later command line
+reported IRQ=2 and `lastIRQtick=972`. This does not establish that a valid
+response reached the host.
+
+At that earlier point, the `rt_spark_wifi_poc_slow` PlatformIO environment inherited the isolated
+`rt_spark_wifi_poc` source filter and flags, overriding only
+`RW007_SPI_PRESCALER=SPI_BAUDRATEPRESCALER_128` and
+`RW007_HEADER_POLL_COUNT=2`. With PCLK1=42 MHz, the intended calculated SPI2
+clock is 328125 Hz. It keeps the same reset and protocol sequence. After the
+initial BAD_HEADER it performs no more than two bounded, 16-byte phase-1 header
+samples. These transmit active protocol headers; they are not passive reads.
+Each sample separately acquires the shared bus mutex (50 ms bound), asserts
+RW007 CS while keeping flash CS high, performs one SPI transfer (50 ms HAL
+timeout), and deasserts both CS lines/releases the mutex on completion. No
+payload is clocked by those samples; the regular transport retains the 1,528-byte
+RX-capacity and rounded-length checks. The slow image's source filter includes
+only the PoC main, SPI2 bus, RW007 protocol/transport, clock, interrupt and
+USART logging files; it does not include the normal application, sensor or
+audio task sources. Compilation verifies this build configuration, not its
+behavior on the board.
+
+That earlier comparison was software-built but not hardware-tested; its polling
+configuration is superseded by the bounded transaction recovery below. No
+firmware was uploaded. Module identity and installed firmware remain unknown.
+
+Remaining: HAL_OK establishes only local transfer completion. The module's
+installed firmware remains unknown. If a corrected-rate diagnostic still
+reads all zeros, capture PF10 CS, PB13 SCK, PC3 MOSI, PC2 MISO, PG15 reset and
+PG11 on a logic analyzer to verify the electrical exchange. Do not infer
+successful communication from the calculated clock or GPIO status.
+
+### Latest full-header hardware evidence and bounded recovery
+
+The user-provided `/128` capture is a hardware observation from the earlier
+diagnostic-poll firmware:
+
+```text
+Initial INIT seq=1: RX=00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00; p3=BAD_HEADER
+Diagnostic poll 1 seq=2: RX=00 30 04 00 00 00 00 00 FE DC BA 98 76 54 32 10; type=3, seq=0; p3=OK
+Diagnostic poll 2 seq=2: RX=00 41 04 00 02 00 00 00 FE DC BA 98 76 54 32 10; type=4, ready=1, seq=2; expected INIT seq=1; p4=BAD_SEQUENCE
+IRQ count increased 0 to 3; header_lost=0; identification unsuccessful.
+```
+
+The phase-3 header has the pinned slave magic and type. The reference checks
+those fields for phase 3 but does not require its sequence field to match the
+host. This is evidence of partial protocol-format compatibility, not proof of
+INIT success or module identity. The phase-4 header has the expected magic and
+type but echoes sequence 2, so it is not a valid phase-4 response for INIT
+sequence 1. Both diagnostic polls transmitted phase-1 sequence 2 and neither
+performed phase 2. That sequence match makes diagnostic state interference a
+strong hypothesis, but the capture cannot prove causation. The initial zero
+header likewise cannot establish whether the module accepted the MOSI request
+while returning zeros on MISO.
+
+The new source change is **implemented but not hardware-tested**. It removes
+the extra diagnostic phase-1 polling entirely; `rt_spark_wifi_poc_slow` now
+changes only SPI2 from /64 to /128. A logical command allocates one sequence
+and retains the exact command packet across no more than three full attempts.
+Each attempt sends phase 1, accepts phase 3 only when its type/magic/length are
+valid, waits up to 100 ms for the IRQ, then sends phase 2 with the same
+sequence. Phase 4 must validate and echo that sequence. Invalid phase 3 never
+leads to phase 2. Advertised and four-byte-padded lengths are checked against
+the RX capacity before payload clocks. Retries stop once payload clocks begin,
+because the command may have reached the module. Reset/boot selection,
+SPI-mutex handling, CS cleanup and existing transfer deadlines are preserved.
+
+Each attempt stores both 16-byte TX/RX headers, stage/result, sequence, HAL
+statuses, IRQ counts and HAL-tick snapshots in a fixed three-entry RAM trace.
+Only failed/retried transaction traces are queued, after the bus helper releases
+CS and the mutex. Lines use compact 32-hex-digit headers; the log task remains
+the only USART1 writer. Each queue wait is capped at 20 ms. `trace_lost` counts
+records that could not be queued and `trace_overflow` reports a full trace.
+
+Expected diagnostic shape (illustrative placeholders, not observed output):
+
+```text
+RW007 try=1/3 seq=1 TX1=<32 hex> TX2=<32 hex>
+RW007 try=1 seq=1 RX1=<32 hex> RX2=<32 hex>
+RW007 try=1 result=BAD_HEADER stage=1 HAL=<p1>/<p2>/<payload> IRQ=<start>/<p1>/<wait>/<p2> T=<start>/<p1>/<wait>/<p2>
+RW007 cmd=0 result=BAD_HEADER ...
+RW007 state=FAULT ... trace_lost=0 trace_overflow=0
+```
+
+Software verification for this revision: all 52 native cases passed. Final
+builds passed for `rt_spark_wifi_poc` (RAM 36956/131072 B, flash 20728/1048576 B),
+`rt_spark_wifi_poc_slow` (same sizes), and `rt_spark` (RAM 36508/131072 B,
+flash 32468/1048576 B). The full compile emitted three unused-parameter
+warnings from the cached STM32Cube `stm32f4xx_hal_flash_ex.c`; no RW007 project
+source warnings remained after cleanup. `git diff --check` passed.
+
+Hardware verification remains required. On a fresh reset, capture all three
+attempts at one fixed SPI speed and verify that every phase-1 and phase-2 header
+uses the same original sequence, phase 2 follows only a valid phase 3, and the
+phase-4 echo matches. If all three attempts fail, keep the FAULT result and
+capture PF10 CS, PB13 SCK, PC3 MOSI, PC2 MISO, PG11 and PG15 with a logic
+analyzer. The module firmware/version and the original all-zero response cause
+remain unknown. No successful identification is claimed.
+
+Native tests include independent full phase-3/phase-4 headers, phase-4 sequence
+checks, bad magic/length, all-zero classification, exact 16-byte formatting,
+bounded log wait policy, bounded poll count, timeout and bus cleanup, and RX
+boundaries. They validate software behavior only, not module firmware or
+electrical timing.
+
+### Pre-flash RX capacity correction
+
+Code review found that `Rw_Exchange` previously trusted the peer's 16-bit
+`S2M_len` when choosing the payload transfer size, while the caller supplied
+only an implicit 1,528-byte RX array. A malformed module header could therefore
+cause HAL SPI to write past that array before `Rw_Response` had a chance to
+reject the packet.
+
+The transport API now receives the destination capacity explicitly. Header
+lengths are rejected above 1,528 during parsing, and phase 2 independently
+checks both the advertised length and four-byte-rounded transfer count against
+the RX capacity before calling the payload transfer. The maximum header value
+65,535 is rejected without transfer; arithmetic is widened to `size_t` before
+alignment, and capacities above the protocol buffer maximum are rejected.
+Failures return `RW_BAD_LENGTH` or `RW_RX_TOO_SMALL`; phase cleanup still
+deasserts CS/releases the mutex. After the bounded-recovery update below,
+malformed protocol headers may be retried up to three times with the same
+transaction sequence; an insufficient local destination capacity is returned
+without payload transfer or retry. Parser copy length remains bounded by the
+received packet length, declared nested length and caller output capacity.
+
+Native mock tests cover zero response, 1,528-byte maximum, 1,529-byte response,
+the maximum 16-bit length, malformed headers and aborted transfers. They assert
+that invalid lengths cause no payload transfer and that CS/bus ownership is
+released. Outgoing protocol buffers are fixed at 1,528 bytes, all command
+payloads are zero-padded, and the only RX payload transfer is through the newly
+capacity-checked transport interface. This correction is software-tested only;
+hardware flashing remains blocked until review.
+
+Native fixtures independently specify little-endian bytes and Python struct
+formulas. Tests exercise the actual HAL-free transport through a fake bus:
+golden headers/commands, malformed lengths/magic/type, command mismatch,
+remote error, sequence echo/wrap, alignment, INIT response, sequence-preserving
+retries, IRQ timeouts, transfer failures, and CS/mutex cleanup.
+They do not validate physical GPIO, interrupt timing or installed firmware.
+
+### GET_SN BAD_LENGTH parser diagnostics
+
+The user-provided hardware run reports INIT succeeding on its second bounded
+attempt, using sequence 1 through phase 3 and phase 4. The next command,
+GET_SN (`cmd=4`), failed `BAD_LENGTH` at stage 5 with exchange sequence 4.
+Its phase-4 header advertised 52 transport packet bytes:
+`00 40 04 00 04 00 34 00 FE DC BA 98 76 54 32 10`. A subsequent diagnostic
+run captured `reason=7 rx=52 cap=24 outer=44 type=5 cmd=4 value=32 remote=0
+fields=1F submit_seq=3 response_seq=4`, confirming that the whole packet was
+structurally consistent but its 32-byte value exceeded the old caller cap 24.
+The 52 bytes are 8 bytes of transport packet envelope + 12 bytes of response
+metadata + 32 value bytes. The packet length is already four-byte aligned, so
+SPI padding adds no extra byte. No payload content was provided or logged.
+
+`Rw_ResponseEx` reports stable numeric reasons. The prior diagnostic build
+preserved rejection behavior and its 24-byte caller capacity. The capacity
+fix described below supports the observed value while keeping all packet and
+nested-length checks:
+
+| Code | Meaning | Existing parser status |
+|---:|---|---|
+| 0 | No length failure | unchanged |
+| 1 | Received packet shorter than 8 bytes | `BAD_LENGTH` |
+| 2 | Received packet larger than 1,528 bytes | `BAD_LENGTH` |
+| 3 | Declared outer payload exceeds 1,520 bytes | `BAD_LENGTH` |
+| 4 | Declared outer payload differs from actual packet length | `BAD_LENGTH` |
+| 5 | Response payload is shorter than the 12-byte response metadata | `BAD_PACKET` |
+| 6 | Nested value length differs from the outer payload remainder | `BAD_LENGTH` |
+| 7 | Nested value exceeds caller destination capacity | `BAD_LENGTH` |
+| 8 | Packet pointer is null | `BAD_LENGTH` |
+| 9 | Output-length pointer is null | `BAD_LENGTH` |
+| 10 | Nonempty value has a null destination | `BAD_LENGTH` |
+| 11 | GET_SN value exceeds this PoC's 32-byte maximum | `BAD_LENGTH` |
+
+The diagnostic record contains the actual received packet length and caller
+capacity. `fields` is a bit mask for safely parsed fields: bit 0 outer length,
+bit 1 response type, bit 2 command ID, bit 3 nested value length, and bit 4
+remote result. A clear bit means that field is unavailable; the printed `-`
+is distinct from a parsed numeric zero. The parser checks the received packet
+size, outer length, and minimum response metadata bounds before reading nested
+fields. On any rejection it leaves output length zero and copies no partial
+value. The transport's phase-3/phase-4 and echoed-sequence checks are unchanged.
+
+Command summary logs now distinguish `submit_seq` from `response_seq`. The
+former is the sequence allocated by the command-submission exchange; the latter
+is the sequence of the exchange that returned the response packet. Since valid
+sequences range from 1 to 65533, `response_seq=0` means no response packet was
+received. Sequence allocation and the three-attempt same-sequence transport
+policy are unchanged.
+No serial-number bytes, MAC address, raw GET_SN packet, or response payload are
+logged. Diagnostic lines are queued only after each exchange has released CS
+and the SPI mutex. The queue wait is bounded; existing dropped-log,
+`trace_lost`, and trace-overflow counters remain in effect.
+
+Actual user-provided parser diagnostic from the previous build:
+
+```text
+RW007 parse status=BAD_LENGTH reason=7 rx=52 cap=24 outer=44 type=5 cmd=4 value=32 remote=0 fields=1F submit_seq=3 response_seq=4
+```
+
+With the capacity fix, a successful GET_SN should log only status, length and
+transaction metadata, for example:
+
+```text
+RW007 cmd=4 result=OK bytes=32 stage=5 submit_seq=<n> response_seq=<m> IRQ=<count> lastIRQtick=<tick>
+RW007 SN validated bytes=32
+```
+
+The user later provided actual GET_SN success output:
+`RW007 cmd=4 result=OK bytes=32 stage=5 submit_seq=3 response_seq=4` and
+`RW007 SN validated bytes=32`. The serial value remains opaque bytes and is
+never printed, truncated, or treated as a null-terminated string.
+
+### GET_SN destination-capacity correction
+
+The pinned upstream header defines `RW00x_CMD_GET_SN` as command 4, and its
+packed `rw007_resp` contains `cmd`, `len`, `result`, then a variable-length
+value. Its public API declares `rw007_sn_get(char sn[24])`, but the pinned
+`spi_get_data` copies `response->len` bytes to that buffer without a capacity
+argument or a bound check. That reference API is not safe for the user-observed
+32-byte response. The protocol's generic packet maximum remains 1,528 bytes;
+it is not the SN command maximum.
+
+Pinned source: [command IDs and packed response layout](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/inc/spi_wifi_rw007.h#L208-L236),
+[GET_SN API and unchecked copy path](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L832-L862).
+
+Before this change, the PoC worker used `uint8_t value[25]` but passed a
+24-byte GET_SN capacity to the parser. The extra storage byte could serve as a
+terminator for a 24-byte text value, but could not hold the observed 32-byte
+response. Increasing only the parser capacity would have overflowed the local
+array; the storage and the parser's capacity are now both 32 bytes.
+
+This PoC now defines `RW_CMD_SN_MAX_VALUE_SIZE=32`, directly based on the
+confirmed hardware length. The worker passes a 32-byte `uint8_t` destination
+and capacity for GET_SN. It needs no terminator because code does not interpret
+the bytes as text. `Rw_ResponseEx` independently enforces that command-specific
+32-byte ceiling even if a caller later supplies a larger destination. It first
+validates the actual packet size, outer length, minimum metadata, nested value
+length and command/result fields. It then rejects values above the command max
+or caller capacity before copying. The output length remains zero on rejection;
+there is no truncation or partial copy. A 33-byte GET_SN response fails with
+reason 11 (`COMMAND_MAXIMUM`); malformed lengths retain their existing checks.
+Other command capacities remain INIT=0, GET_VSR=24, MAC=8. GET_SN validation is
+length/structure-only and logs only the validated byte count.
+
+Native tests use independent Python-`struct` fixtures for the 52-byte response
+with 32 nonzero, non-NUL-terminated bytes and a structurally valid 53-byte
+response with a 33-byte value. They cover exact 32-byte acceptance, 31-byte
+destination rejection, command-max rejection with a larger buffer, malformed
+outer/nested lengths, no partial copy, canary preservation and binary handling.
+These checks do not prove that all RW007 firmware versions use a 32-byte
+maximum; larger variants fail safely pending separate evidence.
+
+At the time this earlier GET_SN section was written, its capacity fix had not
+been tested. The subsequent user-provided board results now confirm INIT and
+GET_SN success; the current unresolved command-5 result is recorded below.
+
+### GET_VSR 24-byte capacity correction
+
+The user-provided hardware result is: INIT succeeded; GET_SN succeeded with a
+32-byte value; GET_VSR (`cmd=5`) returned `BAD_LENGTH reason=7`, with a
+44-byte packet, outer payload 36, response type 5, command 5, value length 24,
+remote result 0, and caller capacity 16. The packet layout is consistent:
+8-byte `spi_data_packet` envelope + 12-byte `rw007_resp` metadata + 24 value
+bytes. The parser rejected only because 24 exceeded its caller capacity.
+No payload bytes were provided or logged.
+
+The pinned header names command 5 `RW00x_CMD_GET_VSR` and declares
+`rw007_version_get(char version[16])`; its generic response value is variable
+length. The reference helper copies the response length without a destination
+capacity check. It does not document a command-5 maximum, text encoding or
+terminator rule. The 16-byte API array therefore is not treated as a safe
+response maximum. The observed 24-byte value supports a 24-byte ceiling for
+this PoC and tested module only. Values above 24 fail closed with parser reason
+11 before copying; the transport limit remains 1,528 bytes and all envelope,
+nested-length and caller-capacity checks remain active.
+
+The local worker's physical `uint8_t` destination remains 32 bytes. Its
+command-5 logical capacity is 24 bytes. Version validation examines the full
+declared length: nonempty printable ASCII is accepted, with one optional NUL
+only at the final byte. Embedded NULs and nonprintable bytes are rejected.
+The parser itself copies length-delimited bytes and does not assume a string
+terminator. Neither version bytes nor serial numbers, MAC addresses or payloads
+are logged. This correction was software-only at that checkpoint; the later
+user-provided board result below confirms GET_VSR acceptance.
+
+### Networking milestone audit and roadmap
+
+The pinned reference is the Apache-2.0 RW007 source at
+[`94df57f856bc2e8661022a379aa1c3d6a3bc5149`](../attribution.md). Its generic
+command packet is `data_len:u32, data_type:u32, cmd:u32, value_len:u32, value[]`;
+command packets use `data_type=4`. Responses use the same 8-byte envelope,
+`data_type=5`, then `cmd:u32, value_len:u32, result:i32, value[]`. Callback
+events use `data_type=6` and the response-shaped body. The reference gives
+`SPI_MAX_DATA_LEN=1520` bytes for the data buffer, so the outer data packet
+uses at most 1,528 bytes including its 8-byte envelope. Every future parser
+must validate actual received length, declared outer length, nested length,
+command/event ID and destination capacity before access or copy. The reference
+does not publish fixed response lengths for scan/join callbacks. The command
+and callback evidence below establishes that the pinned host driver contains
+these paths; it does not establish support in the installed module firmware.
+No association, DHCP, TCP or TLS operation has been tested on this board. See
+the pinned [packet and command definitions](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/inc/spi_wifi_rw007.h#L135-L257),
+[mode/scan/join/disconnect calls](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L902-L956),
+[callback dispatch](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L606-L684),
+and [station-frame send path](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L1030-L1058).
+
+| Need | Reference ID/path and structure | Evidence and limits |
+|---|---|---|
+| Set station mode | Command 1 `SET_MODE`; request value is `rt_wlan_mode_t` bytes, sent with `sizeof(mode)`. Generic response is command 1 plus result and variable value. | Pinned host call exists; installed-module support is unverified. Enum width/encoding is inherited from its RT-Thread ABI, not specified as a portable wire format. Define and verify explicit bytes before use. |
+| Discover APs (optional for a known test AP) | Command 6 `SCAN`, empty value. Reports arrive as callback type 6; `resp.cmd` is `RT_WLAN_DEV_EVT_SCAN_REPORT`, and the value is interpreted by that driver as `struct rt_wlan_info`. Command 12 `SCAN_STOP`, empty value, is available to stop an active scan. | Request and callback paths exist in source; installed-module support is unverified. Exact event IDs/layout and maximum report length are not fixed by this RW007 header; bound each callback by received packet length and 1,520-byte data capacity. No guessed AP count or record size. |
+| Associate | Command 7 `JOIN`; request value is `rw007_ap_info_value` containing `rt_wlan_info` and a password array. Generic response is command 7 with `result` and variable value. | Host call exists; installed-module support is unverified. Its payload is a raw RT-Thread structure with ABI-dependent fields; the pinned source does not define portable serialization or fixed response length. Resolve the firmware-compatible request layout and supported authentication modes before implementation. Keep credentials in ignored local settings and out of logs. |
+| Configure lwIP link identity | Command 2 `MAC_GET`, empty value; response is generic command 2 metadata plus a variable MAC value. The header's union has `mac_value[8]` with a comment that two bytes are padding. | The pinned host call exists; installed-module support and exact returned length are unverified. The current PoC accepts only 6 or 8 bytes and validates locally without logging them. Require a validated six-byte MAC for the lwIP netif or document any padding before use. |
+| Monitor link state | Asynchronous callback packets (`data_type=6`) carry event IDs in `rw007_resp.cmd`; the reference forwards station events to WLAN event handling. Command 9 `DISCONNECT` has no request value and receives the generic response. | Callback path and disconnect command exist in the reference; installed-module support is unverified. There is no dedicated connection-status query in the pinned command list, and the station event ID set is supplied by the RT-Thread WLAN headers. Confirm event values/ordering against the module before using them for state transitions. |
+| IPv4 / DHCP | No RW007 DHCP command. Station Ethernet frames use data type 1 (`DATA_TYPE_STA_ETH_DATA`) in both directions. | The reference forwards received station frames to its host WLAN stack. DHCP must run in a host stack such as lwIP after association. This PoC has no netif, DHCP client or frame dispatch yet. |
+| TCP | No RW007 TCP command. Use host lwIP TCP over the station Ethernet-frame path. | Protocol source shows Ethernet data transfer types; TCP/IP behavior is not implemented or hardware-tested here. Enforce the 1,520-byte data-buffer limit and verify the usable MTU/frame format. |
+| Protected backend connection | No RW007 command. Use a host TLS client above lwIP TCP, with server certificate and hostname validation. | Requires a compatible TLS library, trustworthy time for certificate checks, protected local credential provisioning, and measured RAM/stack use. Wi-Fi association security alone does not protect application traffic to the backend. |
+| Loss and reconnect | Consume validated disconnect/link callbacks; retry command 7 with bounded backoff; use command 9 for an intentional disconnect. | No automatic reconnect policy is specified by this PoC. Event ordering, retry timing, and whether repeated JOIN is safe need hardware validation. |
+
+### Next Wi-Fi milestone: bounded callbacks and station-mode support
+
+The current PoC handles identification response packets only. `Rw_ResponseEx`
+rejects callback packets as unrelated, and the PoC has no event dispatcher.
+The next implementation should add a bounded type-6 callback parser and
+explicit command-1 station-mode request/response handling. It must retain the
+1520-byte protocol data-buffer ceiling, validate outer and nested lengths
+before parsing, and queue events to a FreeRTOS connectivity task. The pinned
+reference uses an RT-Thread enum for the `SET_MODE` value and does not define a
+portable byte encoding, so define and test the explicit mode bytes before
+sending them. Hardware verification should confirm the command response and
+known station-mode event behavior without associating yet.
+
+After that milestone, continue the roadmap:
+
+1. Add a FreeRTOS connectivity task and use the bounded callback and
+   station-mode support above. Scanning remains optional when the test AP is
+   known; add command 6 only if discovery is needed.
+2. Implement and verify command-7 association to a local
+   test AP using a local-only credential source, and confirm association from
+   a validated callback. Define the RT-Thread request structure as explicit
+   wire bytes and use bounded response parsing.
+3. Add a bounded dispatcher for station Ethernet frames, then an lwIP netif
+   and DHCP client.
+   Verify address, gateway and DNS state with a local test network before
+   attempting a remote service.
+4. Test bounded TCP exchange with a local server, then a TLS connection with
+   certificate/hostname validation to a controlled backend. Do not send
+   monitor events to a backend before encryption and authentication checks
+   pass.
+5. Test AP loss, module reset and server failure. Use event-driven link state
+   plus capped backoff; report fault and recovery states without logging
+   credentials or identifiers.
+
+Until those steps are implemented and physically tested, RW007 networking,
+DHCP, TCP, TLS and backend delivery remain unverified.
+The configured FreeRTOS heap is 32 KiB, so lwIP packet pools, TLS buffers,
+task stacks and queues need measured RAM budgeting before enabling backend
+traffic. The STM32F407 has 128 KiB main SRAM plus 64 KiB CCM; DMA buffers must
+remain in DMA-accessible SRAM.
+
+### User-verified RW007 identification milestone
+
+The user-reported hardware run used SPI2 at 328125 Hz with prescaler /128.
+The HW1.1 schematic and current source pin configuration agree: SCK PB13 AF5,
+MISO PC2 AF5, MOSI PC3 AF5, RW007 CS PF10, INT/BUSY PG11, reset PG15, and flash
+CS PB12 held deselected during Wi-Fi transfers. No boot-selection pins or
+protocol settings were changed for this run.
+
+```text
+SPI2 = 328125 Hz, prescaler /128
+INIT attempt 1: RX=00000000000000000000000000000000 result=BAD_HEADER
+INIT attempt 2: result=OK, same transaction sequence
+cmd=0 result=OK submit_seq=1 response_seq=2
+cmd=4 result=OK bytes=32
+RW007 SN validated bytes=32
+cmd=5 result=OK bytes=24
+state=IDENTIFIED error=OK ready=1 IRQ=22 heap=23976 min=23976 HWM=482 dropped=4 trace_lost=0 trace_overflow=0
+```
+
+The serial-number and version contents and MAC address were not logged. In this
+PoC, `IDENTIFIED` means INIT, GET_SN, GET_VSR, and MAC_GET all passed their
+response and local validation checks. The exact returned version string is
+therefore intentionally unavailable in this report. This status does not show
+Wi-Fi association, DHCP, TCP, TLS, or internet/backend connectivity. The
+normal `rt_spark` application remains the default; its build source filter
+excludes only the isolated PoC entry point and transport files.
+
+### Finalization verification rerun
+
+The complete native suite and all requested firmware environments were rerun
+using the existing PlatformIO installation (no dependencies were installed).
+The first native invocation was blocked by permissions on PlatformIO's existing
+global lock/cache; rerunning with cache access passed. No upload target was run.
+
+```text
+py -m platformio test -e native
+================= 68 test cases: 68 succeeded in 00:00:07.983 =================
+
+py -m platformio run -e rt_spark_wifi_poc
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc  SUCCESS   00:00:02.174
+
+py -m platformio run -e rt_spark_wifi_poc_slow
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc_slow  SUCCESS   00:00:02.400
+
+py -m platformio run -e rt_spark
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+rt_spark  SUCCESS   00:00:02.600
+```
+
+All three builds emitted no warnings. `git diff --check` passed. The release
+environment remains the default and excludes the PoC entry point; the slow
+prescaler is confined to `rt_spark_wifi_poc_slow`.
+
+#### GET_VSR correction software checks
+
+```text
+py -m platformio test -e native
+================= 68 test cases: 68 succeeded in 00:00:08.706 =================
+
+py -m platformio run -e rt_spark_wifi_poc
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc  SUCCESS   00:00:03.094
+
+py -m platformio run -e rt_spark_wifi_poc_slow
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc_slow  SUCCESS   00:00:02.726
+
+py -m platformio run -e rt_spark
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+rt_spark  SUCCESS   00:00:02.640
+```
+
+All listed checks passed; these builds emitted no warnings. The release
+environment excludes the PoC sources. Build and native-test results establish
+software behavior only; the separate user-reported run below confirms GET_VSR
+acceptance.
+
+Final actual output from `pio test -e native`:
+
+```text
+native         test_aht21           PASSED    00:00:01.588
+native         test_audio_features  PASSED    00:00:01.488
+native         test_rw007_protocol  PASSED    00:00:01.577
+native         test_sensor_math     PASSED    00:00:01.395
+native         test_wav_header      PASSED    00:00:01.516
+================= 37 test cases: 37 succeeded in 00:00:07.564 =================
+```
+
+26 existing tests and 11 RW007 tests passed. The first sandboxed attempt
+could not acquire PlatformIO's global `platforms.lock`; rerunning with cache
+access succeeded. This was an environment permission failure, not a test
+assertion failure. PlatformIO executable was invoked from its existing
+installation because `pio` was not on the shell PATH.
+
+Final actual output from `pio run -e rt_spark_wifi_poc -e rt_spark`:
+
+```text
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+RAM:   [===       ]  27.9% (used 36592 bytes from 131072 bytes)
+Flash: [          ]   1.8% (used 18692 bytes from 1048576 bytes)
+Environment        Status    Duration
+-----------------  --------  ------------
+rt_spark           SUCCESS   00:00:02.468
+rt_spark_wifi_poc  SUCCESS   00:00:03.487
+========================= 2 succeeded in 00:00:05.956 =========================
+```
+
+The first two size lines are release, the next two PoC. RAM includes the
+unchanged 32 KiB FreeRTOS heap; task stacks and queue storage are allocated
+from it and must not be added again to the static total. Runtime availability
+and HWM remain unmeasured. Full local outputs are in ignored
+`logs/rw007-native.txt` and `logs/rw007-build.txt`.
+No compiler errors or project-source warnings. Initial full builds emitted
+the three pre-existing unused `Banks` warnings in STM32Cube HAL flash code;
+the final incremental build emitted no warnings.
+
+## Hardware verification
+
+The user completed the identification test using the `/128` slow diagnostic
+configuration. The exact results are recorded above. No board upload was part
+of this final documentation and build verification task. The PoC does not need
+an access point, credentials or server for these identity queries.
+
+SPI speed margin, physical bus arbitration with a real flash client, shared
+power behavior, simultaneous audio timing and module firmware compatibility
+remain unverified. AP3216C's dark-box glitch remains OPEN. ML and fold 5
+are untouched. Networking is a separate future approval.
+
+### Parser diagnostic software verification
+
+Actual commands and outcomes for the parser-diagnostic change:
+
+```text
+pio test -e native
+================= 60 test cases: 60 succeeded in 00:00:07.113 =================
+
+pio run -e rt_spark_wifi_poc
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21272 bytes from 1048576 bytes)
+rt_spark_wifi_poc  SUCCESS   00:00:02.502
+
+pio run -e rt_spark_wifi_poc_slow
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21272 bytes from 1048576 bytes)
+rt_spark_wifi_poc_slow  SUCCESS   00:00:02.134
+
+pio run -e rt_spark
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+rt_spark  SUCCESS   00:00:02.070
+```
+
+The first unprivileged PlatformIO invocation was blocked by access to its
+existing global `platforms.lock`; the rerun with the existing PlatformIO cache
+access completed successfully. The initial full PoC and release compiles each
+emitted three `-Wunused-parameter` warnings in cached STM32Cube HAL flash
+extension source (`Banks`); no RW007 project-source warnings were emitted. The
+final incremental reruns for all three environments emitted no warnings. No
+firmware was uploaded. Tests/builds confirm software behavior and compilation
+only. At that earlier checkpoint the follow-up hardware log confirmed the
+parser reason and the separate 32-byte capacity fix still needed testing.
+Later user-provided output confirmed INIT, GET_SN and GET_VSR success; this
+earlier checkpoint's pending-test note is superseded by the verified milestone
+above.
+
+### GET_SN capacity-correction verification
+
+Actual final run for the 32-byte capacity correction:
+
+```text
+pio test -e native
+================= 62 test cases: 62 succeeded in 00:00:08.088 =================
+
+pio run -e rt_spark_wifi_poc
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21288 bytes from 1048576 bytes)
+rt_spark_wifi_poc  SUCCESS   00:00:02.925
+
+pio run -e rt_spark_wifi_poc_slow
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21288 bytes from 1048576 bytes)
+rt_spark_wifi_poc_slow  SUCCESS   00:00:02.558
+
+pio run -e rt_spark
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+rt_spark  SUCCESS   00:00:02.357
+```
+
+All three final builds were incremental and emitted no warnings. The native
+tests and builds establish software behavior and compilation only. At that
+checkpoint the 32-byte GET_SN acceptance had not been flashed or verified;
+later user-provided hardware output confirms GET_SN success.
