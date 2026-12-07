@@ -63,6 +63,56 @@ static const uint8_t phase3_header[] = {
 static const uint8_t phase4_header[] = {
     0,0x41,0x04,0,1,0,8,0,0xfe,0xdc,0xba,0x98,0x76,0x54,0x32,0x10
 };
+/* Independent Python fixtures (struct.pack('<IIII', ...), followed by the
+ * documented fixed-offset fields). No packet expectations use production
+ * encoder helpers. */
+static const uint8_t station_mode_packet[] = {
+    9,0,0,0, 4,0,0,0, 1,0,0,0, 1,0,0,0, 1
+};
+static const uint8_t scan_packet[] = {
+    8,0,0,0, 4,0,0,0, 6,0,0,0, 0,0,0,0
+};
+static const uint8_t join_packet_wpa2[108] = {
+    [0]=100, [4]=4, [8]=7, [12]=92,
+    [16]=4, [18]=64, [20]=1, [28]=6, [32]=4,
+    [33]='T', [34]='E', [35]='S', [36]='T',
+    [76]='1', [77]='2', [78]='3', [79]='4',
+    [80]='5', [81]='6', [82]='7', [83]='8'
+};
+static const uint8_t callback_connected[] = {
+    12,0,0,0, 6,0,0,0, 1,0,0,0, 0,0,0,0, 0,0,0,0
+};
+static const uint8_t callback_connect_failed[] = {
+    12,0,0,0, 6,0,0,0, 2,0,0,0, 0,0,0,0, 7,0,0,0
+};
+static const uint8_t callback_disconnected[] = {
+    12,0,0,0, 6,0,0,0, 3,0,0,0, 0,0,0,0, 0,0,0,0
+};
+static const uint8_t callback_scan_done[] = {
+    12,0,0,0, 6,0,0,0, 10,0,0,0, 0,0,0,0, 0,0,0,0
+};
+static const uint8_t callback_scan_ap[80] = {
+    [0]=72, [4]=6, [8]=9, [12]=60,
+    [20]=4, [22]=64, [24]=1, [32]=6, [34]=0xD6, [35]=0xFF,
+    [36]=4, [37]='T', [38]='E', [39]='S', [40]='T'
+};
+/* Python fixture: pack('<IIIII',136,6,9,124,0) + the 60-byte
+ * rt_wlan_info prefix used above + bytes(64). The 144-byte transport packet
+ * is structurally consistent; trailing scan bytes are deliberately opaque. */
+static const uint8_t callback_scan_extended_144[144] = {
+    [0]=136, [4]=6, [8]=9, [12]=124,
+    [20]=4, [22]=64, [24]=1, [32]=6, [34]=0xD6, [35]=0xFF,
+    [36]=4, [37]='T', [38]='E', [39]='S', [40]='T'
+};
+/* Exact hardware-reported 16-byte phase-4 header, interpreted using the
+ * pinned spi_slave_response field map and independent little-endian decode. */
+static const uint8_t hardware_scan_header[16] = {
+    0x00,0x40,0x31,0x00,0xA2,0x02,0x90,0x00,
+    0xFE,0xDC,0xBA,0x98,0x76,0x54,0x32,0x10
+};
+static const uint8_t callback_unknown[] = {
+    12,0,0,0, 6,0,0,0, 0x55,0,0,0, 0,0,0,0, 0,0,0,0
+};
 static uint8_t tx[RW_PACKET_SIZE], rx[RW_PACKET_SIZE];
 static void test_header_and_command_golden_bytes(void)
 {
@@ -74,6 +124,303 @@ static void test_header_and_command_golden_bytes(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(request,tx,16);
     for (unsigned i=16;i<RW_PACKET_SIZE;++i) TEST_ASSERT_EQUAL_UINT8(0,tx[i]);
     TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_Command(tx,7)); /* JOIN excluded */
+}
+static void test_station_mode_and_scan_wire_packets(void)
+{
+    size_t length=0U;
+    memset(tx,0xA5,sizeof(tx));
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_EncodeSetStationMode(tx,sizeof(tx),&length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(station_mode_packet),length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(station_mode_packet,tx,length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(((const uint8_t[]){0,0,0}),tx+length,3U);
+    memset(tx,0xA5,sizeof(tx));
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_EncodeSetStationMode(tx,19U,&length));
+    TEST_ASSERT_EQUAL_HEX8(0xA5,tx[0]);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeScan(tx,sizeof(tx),&length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(scan_packet),length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(scan_packet,tx,length);
+}
+static void test_join_wpa2_packet_matches_fixed_92_byte_abi_fixture(void)
+{
+    static const uint8_t ssid[]={'T','E','S','T'};
+    static const uint8_t password[]="12345678";
+    size_t length=0U;
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_WPA2_AES_PSK,6U,password,
+                      sizeof(password)-1U,&length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(join_packet_wpa2),length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(join_packet_wpa2,tx,length);
+}
+static void test_join_limits_authentication_and_no_partial_output(void)
+{
+    static const uint8_t ssid[]={'X'};
+    static const uint8_t valid_password[]="12345678";
+    static const uint8_t long_password[32]={
+        '1','2','3','4','5','6','7','8','9','0','1','2','3','4','5','6',
+        '7','8','9','0','1','2','3','4','5','6','7','8','9','0','1','2'
+    };
+    uint8_t canary[RW_PACKET_SIZE];
+    size_t length=999U;
+    memset(canary,0xA5,sizeof(canary));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),6U,0U,
+                      valid_password,sizeof(valid_password)-1U,&length));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_OPEN,0U,valid_password,
+                      sizeof(valid_password)-1U,&length));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_WPA2_AES_PSK,0U,valid_password,7U,
+                      &length));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_WPA2_AES_PSK,0U,long_password,
+                      sizeof(long_password),&length));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,0U,RW_WIFI_SECURITY_OPEN,0U,
+                      NULL,0U,&length));
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_EncodeJoin(canary,107U,ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_WPA2_AES_PSK,0U,valid_password,
+                      sizeof(valid_password)-1U,&length));
+    TEST_ASSERT_EQUAL_UINT(999U,length);
+    for (size_t i=0U;i<sizeof(canary);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xA5,canary[i]);
+}
+static void test_join_31_byte_password_is_terminated_in_fixed_field(void)
+{
+    static const uint8_t ssid[]={'S'};
+    uint8_t password[31];
+    size_t length=0U;
+    memset(password,'p',sizeof(password));
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_EncodeJoin(tx,sizeof(tx),ssid,sizeof(ssid),
+                      RW_WIFI_SECURITY_WPA2_AES_PSK,0U,password,
+                      sizeof(password),&length));
+    TEST_ASSERT_EQUAL_UINT(108U,length);
+    TEST_ASSERT_EQUAL_UINT8(1,tx[32]);
+    TEST_ASSERT_EQUAL_UINT8('S',tx[33]);
+    TEST_ASSERT_EQUAL_UINT8(0,tx[34]);
+    TEST_ASSERT_EQUAL_UINT8('p',tx[76]);
+    TEST_ASSERT_EQUAL_UINT8('p',tx[106]);
+    TEST_ASSERT_EQUAL_UINT8(0,tx[107]);
+}
+static void test_callbacks_validate_station_events_and_unknown_ids(void)
+{
+    RwCallback callback;
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_connected,
+                      sizeof(callback_connected),&callback));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_CONNECTED,callback.kind);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_ASSOCIATING,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiApplyCallback(&state,&callback));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_connect_failed,
+                      sizeof(callback_connect_failed),&callback));
+    TEST_ASSERT_EQUAL_UINT(7,callback.remote_result);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiApplyCallback(&state,&callback));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_disconnected,
+                      sizeof(callback_disconnected),&callback));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiApplyCallback(&state,&callback));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_DISCONNECTED,state);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_unknown,
+                      sizeof(callback_unknown),&callback));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_UNKNOWN,callback.kind);
+    state=RW_WIFI_STATE_STATION;
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_WifiApplyCallback(&state,&callback));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_STATION,state);
+    Rw_WifiAssociationTimeout(&state);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_STATION,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    Rw_WifiAssociationTimeout(&state);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+}
+static void test_scan_callback_parses_only_bounded_non_sensitive_fields(void)
+{
+    RwCallback callback;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_scan_ap,
+                      sizeof(callback_scan_ap),&callback));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_SCAN_AP,callback.kind);
+    TEST_ASSERT_EQUAL_UINT(RW_WLAN_EVENT_SCAN_REPORT,callback.event_id);
+    TEST_ASSERT_EQUAL_UINT(RW_WIFI_SECURITY_WPA2_AES_PSK,callback.security);
+    TEST_ASSERT_EQUAL_UINT(RW_WIFI_BAND_2_4_GHZ,callback.band);
+    TEST_ASSERT_EQUAL_INT16(6,callback.channel);
+    TEST_ASSERT_EQUAL_INT16(-42,callback.rssi);
+    TEST_ASSERT_EQUAL_UINT(4,callback.ssid_length);
+}
+static void test_hardware_scan_header_fields_and_sequence_rule(void)
+{
+    RwSlaveHeader header_view;
+    RwHeaderInspection inspection;
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_ParseHeader(hardware_scan_header,4U,674U,&header_view));
+    TEST_ASSERT_EQUAL_UINT16(144,header_view.length);
+    TEST_ASSERT_EQUAL_UINT8(0,header_view.ready);
+    TEST_ASSERT_EQUAL_UINT8(3,header_view.pending);
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_InspectHeader(hardware_scan_header,674U,&inspection));
+    TEST_ASSERT_EQUAL_UINT(4,inspection.phase_type);
+    TEST_ASSERT_EQUAL_UINT16(674,inspection.sequence);
+    TEST_ASSERT_EQUAL_UINT16(144,inspection.length);
+    TEST_ASSERT_EQUAL_UINT8(1,inspection.rx_buffers);
+    TEST_ASSERT_EQUAL_UINT8(3,inspection.tx_buffers);
+    TEST_ASSERT_EQUAL_HEX32(0x98BADCFE,inspection.magic1);
+    TEST_ASSERT_EQUAL_HEX32(0x10325476,inspection.magic2);
+    TEST_ASSERT_EQUAL(RW_BAD_SEQUENCE,
+        Rw_ParseHeader(hardware_scan_header,4U,673U,&header_view));
+}
+static void test_scan_callback_80_byte_fixture_metadata(void)
+{
+    RwCallback callback;
+    RwPacketDiagnostics diag;
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_ParseCallbackEx(callback_scan_ap,sizeof(callback_scan_ap),
+                           &callback,&diag));
+    TEST_ASSERT_EQUAL_UINT(80,diag.received_length);
+    TEST_ASSERT_EQUAL_UINT(72,diag.data_length);
+    TEST_ASSERT_EQUAL_UINT(6,diag.data_type);
+    TEST_ASSERT_EQUAL_UINT(RW_WLAN_EVENT_SCAN_REPORT,diag.event_id);
+    TEST_ASSERT_EQUAL_UINT(60,diag.value_length);
+    TEST_ASSERT_EQUAL_UINT(0,diag.scan_extra_length);
+    TEST_ASSERT_EQUAL_UINT(RW_DIAG_NONE,diag.reason);
+}
+static void test_structurally_valid_144_byte_scan_record_uses_fixed_info_prefix(void)
+{
+    RwCallback callback;
+    RwPacketDiagnostics diag;
+    TEST_ASSERT_EQUAL(RW_OK,
+        Rw_ParseCallbackEx(callback_scan_extended_144,
+                           sizeof(callback_scan_extended_144),
+                           &callback,&diag));
+    TEST_ASSERT_EQUAL_UINT(144,diag.received_length);
+    TEST_ASSERT_EQUAL_UINT(136,diag.data_length);
+    TEST_ASSERT_EQUAL_UINT(6,diag.data_type);
+    TEST_ASSERT_EQUAL_UINT(RW_WLAN_EVENT_SCAN_REPORT,diag.event_id);
+    TEST_ASSERT_EQUAL_UINT(124,diag.value_length);
+    TEST_ASSERT_EQUAL_UINT(64,diag.scan_extra_length);
+    TEST_ASSERT_EQUAL_UINT(4,callback.ssid_length);
+    TEST_ASSERT_EQUAL_UINT(RW_DIAG_NONE,diag.reason);
+}
+static void test_malformed_callback_lengths_and_ssid_are_rejected(void)
+{
+    uint8_t packet[sizeof(callback_scan_ap)];
+    RwCallback callback;
+    RwPacketDiagnostics diag;
+    memcpy(packet,callback_scan_ap,sizeof(packet));
+    packet[0]=71U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_ParseCallbackEx(packet,sizeof(packet),
+                      &callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_OUTER_LENGTH,diag.reason);
+    memcpy(packet,callback_scan_ap,sizeof(packet));
+    packet[12]=59U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_ParseCallbackEx(packet,sizeof(packet),
+                      &callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_NESTED_LENGTH,diag.reason);
+    memcpy(packet,callback_scan_ap,sizeof(packet));
+    packet[36]=33U;
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_ParseCallbackEx(packet,sizeof(packet),
+                      &callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_SCAN_SSID_LENGTH,diag.reason);
+
+    /* Exact outer and nested lengths, but shorter than the known 60-byte
+     * rt_wlan_info prefix, is rejected before reading its fields. */
+    uint8_t short_scan[79];
+    memcpy(short_scan,callback_scan_ap,sizeof(short_scan));
+    short_scan[0]=71U;
+    short_scan[12]=59U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_ParseCallbackEx(short_scan,
+                      sizeof(short_scan),&callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_SCAN_RECORD_SHORT,diag.reason);
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_ParseCallback(callback_connected,sizeof(callback_connected),NULL));
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,
+        Rw_ParseCallback(response,sizeof(response),&callback));
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ParseCallbackEx(response,sizeof(response),
+                      &callback,&diag));
+    TEST_ASSERT_EQUAL_UINT(5,diag.data_type);
+    TEST_ASSERT_EQUAL(RW_DIAG_UNSUPPORTED_TYPE,diag.reason);
+}
+static void test_scan_summary_caps_ap_count_and_marks_completion(void)
+{
+    RwCallback callback;
+    RwScanSummary summary;
+    Rw_ScanSummaryReset(&summary);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_scan_ap,
+                      sizeof(callback_scan_ap),&callback));
+    for (unsigned i=0U;i<RW_WIFI_SCAN_MAX_APS+2U;++i)
+        TEST_ASSERT_EQUAL(RW_OK,Rw_ScanSummaryRecord(&summary,&callback));
+    TEST_ASSERT_EQUAL_UINT(RW_WIFI_SCAN_MAX_APS,summary.ap_count);
+    TEST_ASSERT_EQUAL_UINT(1,summary.overflow);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(callback_scan_done,
+                      sizeof(callback_scan_done),&callback));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ScanSummaryRecord(&summary,&callback));
+    TEST_ASSERT_EQUAL_UINT(1,summary.complete);
+}
+static void test_multiple_queued_callbacks_and_bounded_drain_budget(void)
+{
+    RwCallback callback;
+    RwScanSummary summary;
+    Rw_ScanSummaryReset(&summary);
+    TEST_ASSERT_EQUAL_UINT8(0,Rw_ScanDrainBudget(0));
+    TEST_ASSERT_EQUAL_UINT8(RW007_SCAN_DRAIN_MAX_PER_BURST,
+                            Rw_ScanDrainBudget(1));
+    TEST_ASSERT_EQUAL_UINT8(RW007_SCAN_DRAIN_MAX_PER_BURST,
+                            Rw_ScanDrainBudget(3));
+    TEST_ASSERT_EQUAL_UINT8(RW007_SCAN_DRAIN_MAX_PER_BURST,
+                            Rw_ScanDrainBudget(15));
+    TEST_ASSERT_EQUAL_UINT8(0,Rw_ScanDrainBudget(16));
+
+    /* Model multiple packets in one bounded drain burst. Event callbacks have
+     * no sequence field; each containing phase-4 exchange is sequence-checked. */
+    const uint8_t *const packets[] = {
+        callback_scan_ap, callback_scan_ap, callback_scan_done
+    };
+    const size_t lengths[] = {
+        sizeof(callback_scan_ap), sizeof(callback_scan_ap),
+        sizeof(callback_scan_done)
+    };
+    for (size_t i=0U;i<sizeof(packets)/sizeof(packets[0]);++i) {
+        const uint8_t *packet = packets[i];
+        size_t length = lengths[i];
+        TEST_ASSERT_EQUAL(RW_OK,Rw_ParseCallback(packet,length,&callback));
+        TEST_ASSERT_EQUAL(RW_OK,Rw_ScanSummaryRecord(&summary,&callback));
+    }
+    TEST_ASSERT_EQUAL_UINT(2,summary.ap_count);
+    TEST_ASSERT_EQUAL_UINT(1,summary.complete);
+}
+static void test_unknown_packet_type_is_reported_without_callback_reads(void)
+{
+    uint8_t packet[sizeof(response)];
+    RwCallback callback;
+    RwPacketDiagnostics diag;
+    memcpy(packet,response,sizeof(packet));
+    packet[4]=99U;
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ParseCallbackEx(packet,sizeof(packet),
+                      &callback,&diag));
+    TEST_ASSERT_EQUAL_UINT(99,diag.data_type);
+    TEST_ASSERT_EQUAL(RW_DIAG_UNSUPPORTED_TYPE,diag.reason);
+    TEST_ASSERT_EQUAL_HEX8(RW_PACKET_FIELD_DATA_LENGTH|RW_PACKET_FIELD_DATA_TYPE,
+                           diag.parsed_fields);
+    TEST_ASSERT_EQUAL_UINT(0,diag.event_id);
+
+    /* data_len=11 is too short for callback cmd/len/result metadata. */
+    const uint8_t short_envelope[19] = {
+        11,0,0,0, 6,0,0,0, 9,0,0,0, 0,0,0
+    };
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+        Rw_ParseCallbackEx(short_envelope,sizeof(short_envelope),
+                           &callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_CALLBACK_ENVELOPE,diag.reason);
+    TEST_ASSERT_EQUAL_HEX8(RW_PACKET_FIELD_DATA_LENGTH|
+                           RW_PACKET_FIELD_DATA_TYPE,diag.parsed_fields);
 }
 static void test_header_validation(void)
 {
@@ -491,6 +838,27 @@ static RwStatus run(Fake *f,uint16_t *n)
     TEST_ASSERT_EQUAL(RW_OK,Rw_Command(tx,4));
     return Rw_Exchange(&state,&io,tx,16,rx,sizeof(rx),n);
 }
+static void test_malformed_callback_is_parsed_after_transport_cleanup(void)
+{
+    Fake f={0};
+    RwIo io=make_io(&f);
+    RwTransport state={0};
+    uint16_t received=0U;
+    RwCallback callback;
+    RwPacketDiagnostics diag;
+    memset(tx,0,sizeof(tx));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_Exchange(&state,&io,tx,0U,rx,sizeof(rx),
+                                        &received));
+    TEST_ASSERT_EQUAL_UINT(sizeof(response),received);
+    TEST_ASSERT_EQUAL_UINT(f.begins,f.ends);
+    TEST_ASSERT_FALSE(f.selected);
+    rx[0]++; /* corrupt the already received outer data length */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_ParseCallbackEx(rx,received,&callback,&diag));
+    TEST_ASSERT_EQUAL(RW_DIAG_OUTER_LENGTH,diag.reason);
+    TEST_ASSERT_EQUAL_UINT(f.begins,f.ends);
+    TEST_ASSERT_FALSE(f.selected);
+}
 static void test_two_phase_transaction_alignment(void)
 {
     Fake f={0};uint16_t n; RwTransport state={0}; RwIo io=make_io(&f);
@@ -807,6 +1175,19 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_header_and_command_golden_bytes);
+    RUN_TEST(test_station_mode_and_scan_wire_packets);
+    RUN_TEST(test_join_wpa2_packet_matches_fixed_92_byte_abi_fixture);
+    RUN_TEST(test_join_limits_authentication_and_no_partial_output);
+    RUN_TEST(test_join_31_byte_password_is_terminated_in_fixed_field);
+    RUN_TEST(test_callbacks_validate_station_events_and_unknown_ids);
+    RUN_TEST(test_scan_callback_parses_only_bounded_non_sensitive_fields);
+    RUN_TEST(test_hardware_scan_header_fields_and_sequence_rule);
+    RUN_TEST(test_scan_callback_80_byte_fixture_metadata);
+    RUN_TEST(test_structurally_valid_144_byte_scan_record_uses_fixed_info_prefix);
+    RUN_TEST(test_malformed_callback_lengths_and_ssid_are_rejected);
+    RUN_TEST(test_scan_summary_caps_ap_count_and_marks_completion);
+    RUN_TEST(test_multiple_queued_callbacks_and_bounded_drain_budget);
+    RUN_TEST(test_unknown_packet_type_is_reported_without_callback_reads);
     RUN_TEST(test_header_validation);
     RUN_TEST(test_phase_one_sequence_and_wrap);
     RUN_TEST(test_response_validation);
@@ -848,5 +1229,6 @@ int main(void)
     RUN_TEST(test_complete_header_diagnostic_format);
     RUN_TEST(test_diagnostic_log_wait_is_bounded);
     RUN_TEST(test_spi_divisor_from_independent_stm32_br_table);
+    RUN_TEST(test_malformed_callback_is_parsed_after_transport_cleanup);
     return UNITY_END();
 }

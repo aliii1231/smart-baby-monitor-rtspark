@@ -1,15 +1,107 @@
 ﻿# Project Progress
 
 ## Current phase
-Session 03 Stage 1 RW007 identification is verified on hardware: SPI2 /128 at
-328125 Hz; INIT, GET_SN (32 bytes), and GET_VSR (24 bytes) succeeded; final PoC
-state was IDENTIFIED. Wi-Fi association and network functionality are not
-verified.
+Session 03 Stage 1 RW007 identification and the Session 04 read-only station
+scan are user-verified on hardware at SPI2 /128 (328125 Hz). The scan completed
+with nine parsed AP callbacks and final `STATION`/`OK`. JOIN has not been
+attempted; association, DHCP, TCP, TLS and backend connectivity remain
+unverified. JOIN serialization exists in the opt-in PoC but is not sent by the
+current scan environment.
 Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed.
+
+## Session 04: read-only station scan hardware verified
+- User-reported board result: INIT=OK, GET_SN=OK (32 bytes), GET_VSR=OK
+  (24 bytes), SET_MODE acknowledged. Scan callbacks parsed with data type 6,
+  event 9, value length 124 bytes; known `rt_wlan_info` prefix 60 bytes and
+  64 opaque extra bytes. Transport RX length was 144 bytes, outer data_len 136,
+  and phase-4 sequence matched the expected exchange sequence.
+- Scan completed `aps=9 overflow=0 unknown=0`; final `state=STATION error=OK`.
+  JOIN was not attempted. No SSID, BSSID, raw callback data or credentials are
+  recorded. This is not evidence of association or network-layer connectivity.
+- The preceding scan failure was recorded as BAD_PACKET after a candidate
+  144-byte phase-4 response. Its original inner parser failure could not be
+  recovered from the header-only log. The diagnostic correction preserved
+  parser/transport reasons, validated the packet envelope and known 60-byte
+  scan prefix, ignored trailing bytes, and bounded pending-packet draining
+  without weakening transport safety checks. The successful run supersedes
+  the previous “scan not hardware tested” status; the failure history remains
+  documented in `docs/wifi/rw007-poc.md`.
+- Verification: 82/82 native tests passed. `rt_spark_wifi_poc` and
+  `rt_spark_wifi_poc_slow`: 36,976 B RAM / 22,960 B flash each;
+  `rt_spark_wifi_scan`: 36,976 B RAM / 24,060 B flash; `rt_spark`: 36,508 B
+  RAM / 32,468 B flash. All four builds passed. `git diff --check` passed.
+- The Session 04 milestone was committed locally on `feature/wifi-rw007-poc`;
+  it was not pushed. The default `rt_spark` environment and identification
+  commands remain unchanged. AP3216C remains open; ML and fold 5 were untouched.
+- Next milestone: after separate approval, implement a bounded opt-in JOIN
+  diagnostic using a local ignored credential file and tracked example only.
+  Distinguish JOIN acknowledgement from CONNECT callback; validate
+  CONNECT/CONNECT_FAIL/DISCONNECT, add a bounded timeout, and test one known
+  2.4 GHz WPA2-PSK AP. Do not include DHCP, TCP or TLS in that hardware test.
+
+## Session 04: scan BAD_PACKET diagnostic correction
+- Hardware reported successful identification, station-mode acknowledgement,
+  and scan request, followed by `BAD_PACKET`. Its RX header was
+  `00 40 31 00 A2 02 90 00 FE DC BA 98 76 54 32 10`. From the pinned field
+  layout this is a phase-4 candidate with ready=0, RX/TX buffer fields 1/3,
+  sequence 674, S2M length 144 and matching magic. The report omitted the
+  expected drain-exchange sequence, so sequence validity is not established.
+- The 144-byte value is within the 1,528-byte cap and would be a complete
+  `spi_data_packet`; its outer data length should be 136. The header does not
+  reveal data type, callback event, nested length or scan-record fields. The
+  exact parser rejection is therefore unknown. The old scan path normalized
+  parser errors to `BAD_PACKET`, hiding the failing validation.
+- Added status-preserving bounded diagnostics with distinct numeric reasons
+  and safely parsed metadata. SCAN_REPORT parsing requires a 60-byte known
+  prefix, validates SSID length, and leaves any extension bytes opaque. The
+  pinned driver uses a fixed-size `rt_wlan_info` for scan reports; no meaning
+  is assumed for the additional bytes. The scan worker drains bounded batches
+  only after validated pending indications, drains already-announced packets
+  after SCAN_DONE, and fails on timeout with packets still pending. No packet
+  payload or network identifier is logged.
+- Complete native suite: **82/82 passed**. Builds passed: `rt_spark_wifi_poc`
+  and `rt_spark_wifi_poc_slow` each used 36,976 B RAM / 22,960 B flash;
+  `rt_spark_wifi_scan` used 36,976 B RAM / 24,060 B flash; `rt_spark` used
+  36,508 B RAM / 32,468 B flash. No project-source warnings appeared in these
+  build outputs. No board flash, commit or push.
+- At this checkpoint, a controlled diagnostic hardware run was still pending;
+  the later successful board result above supersedes that next step. Do not
+  infer JOIN or Wi-Fi association from scan success.
+
+## Session 04: station-mode protocol and scan support
+- The first research-only audit was blocked. Subsequent evidence from RT-Thread
+  v4.0.3 `wlan_dev.h`, an independent Rust JOIN-layout reference, and an ARM
+  GCC 7.2.1 layout probe established a candidate serializer ABI. The probe
+  measured `rt_wlan_mode_t` as 1 byte, `rt_wlan_info` as 60 bytes, and
+  `rw007_ap_info_value` as 92 bytes with the field offsets recorded in
+  `docs/wifi/rw007-poc.md`. Installed-module compiler/firmware compatibility
+  remains unverified.
+- Added explicit SET_MODE, JOIN and SCAN serializers, bounded callback parsing
+  for station events and scan reports, unknown-event handling, connection
+  state helpers, and a 16-AP scan summary cap. JOIN encoder supports open or
+  WPA2 AES only and passwords of 8–31 printable ASCII bytes; JOIN is not sent
+  by the demo and no credentials are stored or logged.
+- Added opt-in `rt_spark_wifi_scan` (SPI2 `/128`), which requests station mode
+  then a bounded read-only scan. The regular PoC and default release paths do
+  not start scans. At the implementation checkpoint the scan was not yet
+  hardware-verified; the user-reported result above now verifies it. JOIN and
+  network services remain unverified.
+- Validation: native tests **76/76 passed**. `rt_spark_wifi_poc` and
+  `rt_spark_wifi_poc_slow` passed at 36,968 B RAM / 22,072 B flash each;
+  `rt_spark_wifi_scan` passed at 36,968 B RAM / 22,984 B flash; `rt_spark`
+  passed at 36,508 B RAM / 32,468 B flash. Three existing unused-parameter
+  warnings were reported in an earlier full build from STM32CubeF4
+  `stm32f4xx_hal_flash_ex.c`; the final incremental builds emitted no warnings.
+- Baseline `dd2f7ec` was pushed; this worktree retains the three documentation
+  edits that were present at task start. No upload, commit or push occurred.
+  AP3216C glitch remains open; ML and fold 5 were untouched.
+- The next action at this earlier checkpoint was a read-only scan; the newer
+  hardware-verified result above supersedes it. Do not infer association from
+  scan success.
 
 ## Session 03 Stage 1: RW007 identification
 - Current branch `feature/wifi-rw007-poc`; the reviewed milestone is committed
-  locally and has not been pushed. The isolated PoC environment remains
+  as `dd2f7ec` and pushed to `origin/feature/wifi-rw007-poc`. The isolated PoC remains
   separate from default `rt_spark`; no networking or boot-pin changes were made.
   The /128 image was uploaded and verified in the prior user-authorized upload
   step; this finalization task did not flash firmware.
@@ -387,12 +479,14 @@ Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed
 - Keep `.github/copilot-instructions.md` and `docs/hardware-facts.md` as the instruction and hardware-facts paths.
 
 ## Next recommended step
-Proceed to the next Wi-Fi milestone: implement bounded callback parsing and
-explicit station-mode support, with native protocol tests before hardware
-verification. The exact user-verified identification result is recorded above.
-Do not infer association or networking from `IDENTIFIED`. The
-AP3216C glitch remains open. No push until the final report is reviewed; no ML
-work, Step 2B or fold-5 evaluation is authorized.
+After separate approval, implement a dedicated opt-in JOIN milestone using
+the existing explicit 92-byte encoder. Use a verified ignored local credential
+file and tracked example only, preserve the scan callback handler, and
+distinguish JOIN acknowledgement from a validated CONNECT callback. Handle
+CONNECT_FAIL, DISCONNECT and a bounded timeout without automatic retry loops.
+Keep DHCP, TCP and TLS out of the association test. The scan result above does
+not establish association or network connectivity. AP3216C remains open; no
+ML work, Step 2B or fold-5 evaluation is authorized.
 
 ## Phase 2 Stage 2 I2C2 sensors implementation
 - Added the shared 100 kHz I2C2 bus on PF0/PF1 AF4, 50 ms mutex timeout, bounded transfers, and recovery with up to nine SCL pulses, STOP, I2C2 peripheral reset, HAL re-init, and AF4 restoration.

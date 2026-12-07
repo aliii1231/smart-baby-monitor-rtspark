@@ -19,6 +19,14 @@ static IWDG_HandleTypeDef watchdog;
 #define LOG_LINE_SIZE 160U
 #define LOG_QUEUE_LENGTH 12U
 #define TRACE_LOG_WAIT_MS 20U
+#ifndef RW007_SCAN_DIAGNOSTIC
+#define RW007_SCAN_DIAGNOSTIC 0
+#endif
+static RwWifiState wifi_state = RW_WIFI_STATE_IDENTIFIED;
+static RwScanSummary scan_summary;
+static uint32_t unknown_callbacks;
+static uint32_t scan_diag_logged;
+static uint32_t scan_diag_suppressed;
 
 static void report(const char *format, ...)
 {
@@ -51,6 +59,64 @@ static void format_diag_field(char out[12], uint8_t present, uint32_t value)
         (void)snprintf(out, 12U, "%lu", (unsigned long)value);
     else
         (void)snprintf(out, 12U, "-");
+}
+static RwDiagnosticReason transport_reason(RwStatus status)
+{
+    switch (status) {
+    case RW_BAD_HEADER: return RW_DIAG_TRANSPORT_HEADER;
+    case RW_BAD_SEQUENCE: return RW_DIAG_TRANSPORT_SEQUENCE;
+    case RW_BAD_LENGTH:
+    case RW_RX_TOO_SMALL: return RW_DIAG_TRANSPORT_LENGTH;
+    default: return RW_DIAG_NONE;
+    }
+}
+static void report_scan_rx_diagnostic(RwStatus status,
+                                     const RwPacketDiagnostics *diag)
+{
+    if (status == RW_OK && scan_diag_logged >= 4U) {
+        ++scan_diag_suppressed;
+        return;
+    }
+    const RwAttemptTrace *attempt = transport.trace.count != 0U
+        ? &transport.trace.attempts[transport.trace.count - 1U] : NULL;
+    const uint8_t *header = transport.last_header;
+    uint16_t expected_seq = transport.sequence;
+    if (attempt != NULL) {
+        expected_seq = attempt->sequence;
+        if (attempt->phase2_seen != 0U) header = attempt->rx_phase2;
+        else if (attempt->phase1_seen != 0U) header = attempt->rx_phase1;
+    }
+    RwHeaderInspection h = {0};
+    (void)Rw_InspectHeader(header, expected_seq, &h);
+    RwDiagnosticReason reason = diag != NULL ? diag->reason : RW_DIAG_NONE;
+    if (reason == RW_DIAG_NONE) reason = transport_reason(status);
+    if (reason == RW_DIAG_NONE && status == RW_TIMEOUT)
+        reason = RW_DIAG_SCAN_TIMEOUT;
+    char data_len[12], data_type[12], event[12], nested[12], remote[12], extra[12];
+    uint8_t fields = diag != NULL ? diag->parsed_fields : 0U;
+    format_diag_field(data_len, fields & RW_PACKET_FIELD_DATA_LENGTH,
+                      diag != NULL ? diag->data_length : 0U);
+    format_diag_field(data_type, fields & RW_PACKET_FIELD_DATA_TYPE,
+                      diag != NULL ? diag->data_type : 0U);
+    format_diag_field(event, fields & RW_PACKET_FIELD_EVENT_ID,
+                      diag != NULL ? diag->event_id : 0U);
+    format_diag_field(nested, fields & RW_PACKET_FIELD_VALUE_LENGTH,
+                      diag != NULL ? diag->value_length : 0U);
+    format_diag_field(remote, fields & RW_PACKET_FIELD_RESULT,
+                      diag != NULL ? diag->remote_result : 0U);
+    format_diag_field(extra, fields & RW_PACKET_FIELD_SCAN_EXTRA,
+                      diag != NULL ? diag->scan_extra_length : 0U);
+    char line[LOG_LINE_SIZE];
+    (void)snprintf(line, sizeof(line),
+        "RW007 scan rx st=%u why=%u rx=%lu ph=%u seq=%u/%u adv=%u ready=%u buf=%u/%u dl=%s ty=%s ev=%s vl=%s rr=%s x=%s",
+        (unsigned)status, (unsigned)reason,
+        (unsigned long)(diag != NULL ? diag->received_length : 0U),
+        (unsigned)h.phase_type, (unsigned)h.sequence, (unsigned)expected_seq,
+        (unsigned)h.length, (unsigned)h.ready, (unsigned)h.rx_buffers,
+        (unsigned)h.tx_buffers, data_len, data_type, event, nested, remote, extra);
+    if (status == RW_OK) ++scan_diag_logged;
+    /* Called only after Rw_Exchange releases chip-select and the SPI mutex. */
+    trace_line(line);
 }
 static void report_response_diagnostic(const RwResponseDiagnostics *diag,
                                        RwStatus status, uint16_t submit_seq,
@@ -125,15 +191,38 @@ static void logger(void *arg)
     for (;;) if (xQueueReceive(logs, line, portMAX_DELAY) == pdPASS)
         USART1_Log("%s", line);
 }
-static RwStatus command(uint32_t cmd, uint8_t *value, size_t cap, size_t *len,
-                       uint16_t *submit_seq, uint16_t *response_seq)
+static RwStatus process_callback(const RwCallback *callback)
+{
+    if (callback->kind == RW_CALLBACK_SCAN_AP ||
+        callback->kind == RW_CALLBACK_SCAN_DONE) {
+        return Rw_ScanSummaryRecord(&scan_summary, callback);
+    }
+
+    RwStatus result = Rw_WifiApplyCallback(&wifi_state, callback);
+    if (callback->kind == RW_CALLBACK_UNKNOWN) {
+        ++unknown_callbacks;
+        if (unknown_callbacks == 1U)
+            report("RW007 callback unknown id=%lu ignored",
+                   (unsigned long)callback->event_id);
+        return RW_OK;
+    }
+    if (result == RW_OK)
+        report("RW007 callback=%s state=%s",
+               Rw_CallbackName(callback->kind), Rw_WifiStateName(wifi_state));
+    return result;
+}
+
+static RwStatus command_packet(uint32_t cmd, uint16_t packet_length,
+                              uint8_t *value, size_t cap, size_t *len,
+                              uint16_t *submit_seq, uint16_t *response_seq)
 {
     *submit_seq = 0U;
     *response_seq = 0U;
-    RwStatus result = Rw_Command(tx, cmd);
-    if (result != RW_OK) return result;
+    if (packet_length < 16U || packet_length > RW_PACKET_SIZE)
+        return RW_BAD_LENGTH;
+    RwStatus result;
     uint8_t submission_done = 0U;
-    uint16_t send_length = 16;
+    uint16_t send_length = packet_length;
     uint32_t start = HAL_GetTick();
     *len = 0;
     do {
@@ -146,8 +235,40 @@ static RwStatus command(uint32_t cmd, uint8_t *value, size_t cap, size_t *len,
             submission_done = 1U;
         }
         report_trace(&transport.trace);
-        if (result != RW_OK) return result;
+        if (result != RW_OK) {
+            if (cmd == RW_CMD_SCAN)
+                report_scan_rx_diagnostic(result, NULL);
+            return result;
+        }
         if (received) {
+            RwCallback callback;
+            RwPacketDiagnostics packet_diag;
+            RwStatus callback_result = Rw_ParseCallbackEx(rx, received,
+                                                           &callback,
+                                                           &packet_diag);
+            if (callback_result == RW_OK) {
+                if (cmd == RW_CMD_SCAN)
+                    report_scan_rx_diagnostic(RW_OK, &packet_diag);
+                result = process_callback(&callback);
+                if (result != RW_OK) return result;
+                send_length = 0U;
+                memset(tx, 0, sizeof(tx));
+                if (!transport.pending) vTaskDelay(pdMS_TO_TICKS(2));
+                continue;
+            }
+            if (callback_result != RW_UNEXPECTED) {
+                if (cmd == RW_CMD_SCAN)
+                    report_scan_rx_diagnostic(callback_result, &packet_diag);
+                return callback_result;
+            }
+            /* A response packet is expected for a command. Other documented
+             * or unknown packet types are not callbacks and must not be
+             * reclassified as malformed callback payloads. */
+            if (packet_diag.data_type != 5U) { /* DATA_TYPE_RESP */
+                if (cmd == RW_CMD_SCAN)
+                    report_scan_rx_diagnostic(RW_UNEXPECTED, &packet_diag);
+                return RW_UNEXPECTED;
+            }
             RwResponseDiagnostics diag;
             *response_seq = exchange_seq;
             result = Rw_ResponseEx(rx, received, cmd, value, cap, len, &diag);
@@ -162,6 +283,103 @@ static RwStatus command(uint32_t cmd, uint8_t *value, size_t cap, size_t *len,
     } while ((uint32_t)(HAL_GetTick() - start) < 2000U);
     return RW_TIMEOUT;
 }
+static RwStatus command(uint32_t cmd, uint8_t *value, size_t cap, size_t *len,
+                        uint16_t *submit_seq, uint16_t *response_seq)
+{
+    RwStatus result = Rw_Command(tx, cmd);
+    if (result != RW_OK) return result;
+    return command_packet(cmd, 16U, value, cap, len, submit_seq, response_seq);
+}
+
+#if RW007_SCAN_DIAGNOSTIC
+static RwStatus run_scan_diagnostic(void)
+{
+    size_t packet_length = 0U, value_length = 0U;
+    uint16_t submit_seq = 0U, response_seq = 0U;
+    uint8_t response_value[1] = {0U};
+    RwStatus result = Rw_EncodeSetStationMode(tx, sizeof(tx), &packet_length);
+    if (result != RW_OK || packet_length > UINT16_MAX) return RW_BAD_LENGTH;
+    report("RW007 scan diagnostic: configuring station mode");
+    result = command_packet(RW_CMD_SET_MODE, (uint16_t)packet_length,
+                            response_value, 0U, &value_length,
+                            &submit_seq, &response_seq);
+    if (result != RW_OK) return result;
+    wifi_state = RW_WIFI_STATE_STATION;
+    report("RW007 station mode acknowledged; JOIN disabled");
+
+    Rw_ScanSummaryReset(&scan_summary);
+    scan_diag_logged = 0U;
+    scan_diag_suppressed = 0U;
+    result = Rw_EncodeScan(tx, sizeof(tx), &packet_length);
+    if (result != RW_OK || packet_length > UINT16_MAX) return RW_BAD_LENGTH;
+    result = command_packet(RW_CMD_SCAN, (uint16_t)packet_length,
+                            response_value, 0U, &value_length,
+                            &submit_seq, &response_seq);
+    if (result != RW_OK) return result;
+    report("RW007 scan requested; collecting bounded callbacks");
+
+    uint32_t started = HAL_GetTick();
+    /* Continue until SCAN_DONE and any packets already announced by the last
+     * phase-4 header have been drained. Do not leave a known queued packet in
+     * the module after reporting scan completion. */
+    while ((scan_summary.complete == 0U || transport.pending != 0U) &&
+           (uint32_t)(HAL_GetTick() - started) < 15000U) {
+        if (transport.pending == 0U &&
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250)) == 0U)
+            continue;
+        /* The pinned driver immediately schedules another empty read while
+         * slave_tx_buf is nonzero. Drain only that advertised, 4-bit queue;
+         * the outer 15-second deadline bounds repeated batches. */
+        uint8_t budget = transport.pending != 0U
+            ? Rw_ScanDrainBudget(transport.pending)
+            : RW007_SCAN_DRAIN_MAX_PER_BURST;
+        if (budget == 0U) {
+            const RwPacketDiagnostics diag = {
+                .reason = RW_DIAG_PENDING_DRAIN_LIMIT
+            };
+            report_scan_rx_diagnostic(RW_BAD_PACKET, &diag);
+            return RW_BAD_PACKET;
+        }
+        for (uint8_t drained = 0U; drained < budget; ++drained) {
+            uint16_t received = 0U;
+            result = Rw_Exchange(&transport, Spi2Bus_Io(), tx, 0U,
+                                 rx, sizeof(rx), &received);
+            report_trace(&transport.trace);
+            if (result == RW_TIMEOUT || result == RW_NOT_READY) break;
+            if (result != RW_OK) {
+                report_scan_rx_diagnostic(result, NULL);
+                return result;
+            }
+            if (received != 0U) {
+                RwCallback callback;
+                RwPacketDiagnostics packet_diag;
+                result = Rw_ParseCallbackEx(rx, received, &callback,
+                                           &packet_diag);
+                if (result != RW_OK) {
+                    report_scan_rx_diagnostic(result, &packet_diag);
+                    return result;
+                }
+                report_scan_rx_diagnostic(RW_OK, &packet_diag);
+                result = process_callback(&callback);
+                if (result != RW_OK) {
+                    report_scan_rx_diagnostic(result, &packet_diag);
+                    return result;
+                }
+            }
+            if (transport.pending == 0U) break;
+        }
+    }
+    if (scan_summary.complete == 0U || transport.pending != 0U) {
+        report_scan_rx_diagnostic(RW_TIMEOUT, NULL);
+        return RW_TIMEOUT;
+    }
+    report("RW007 scan complete aps=%u overflow=%u unknown=%lu diag=%lu suppressed=%lu",
+           (unsigned)scan_summary.ap_count, (unsigned)scan_summary.overflow,
+           (unsigned long)unknown_callbacks, (unsigned long)scan_diag_logged,
+           (unsigned long)scan_diag_suppressed);
+    return RW_OK;
+}
+#endif
 static void worker(void *arg)
 {
     (void)arg;
@@ -171,7 +389,11 @@ static void worker(void *arg)
     watchdog.Init.Prescaler = IWDG_PRESCALER_64;
     watchdog.Init.Reload = 3999;
     if (HAL_IWDG_Init(&watchdog) != HAL_OK) Error_Handler();
+#if RW007_SCAN_DIAGNOSTIC
+    report("RW007 Stage 1: fixed-SPI assumption; identification + read-only scan; JOIN disabled");
+#else
     report("RW007 Stage 1: fixed-SPI firmware 2.x assumption; identification only");
+#endif
     report("RW007 reset-assert PG11=%u IRQ=%lu", Spi2Bus_Pg11(), (unsigned long)Spi2Bus_IrqCount());
     RwStatus result = Spi2Bus_InitAndReset(xTaskGetCurrentTaskHandle());
     report("RW007 reset=%s ready=%u SPI2=%lu Hz", Rw_StatusName(result),
@@ -223,7 +445,14 @@ static void worker(void *arg)
         if (result == RW_OK && i == 3)
             report("RW007 MAC validated bytes=%u", (unsigned)n);
     }
+#if RW007_SCAN_DIAGNOSTIC
+    if (result == RW_OK) {
+        wifi_state = RW_WIFI_STATE_IDENTIFIED;
+        result = run_scan_diagnostic();
+    }
+#endif
     if (result != RW_OK) {
+        wifi_state = RW_WIFI_STATE_FAULT;
         const uint8_t *h = transport.last_header;
         report("RW007 last RX header=%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
             h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],h[8],h[9],h[10],h[11],h[12],h[13],h[14],h[15]);
@@ -231,7 +460,7 @@ static void worker(void *arg)
     for (;;) {
         (void)HAL_IWDG_Refresh(&watchdog);
         report("RW007 state=%s error=%s ready=%u IRQ=%lu lastIRQtick=%lu heap=%u min=%u HWM=%u dropped=%lu trace_lost=%lu trace_overflow=%u",
-            result == RW_OK ? "IDENTIFIED" : "FAULT", Rw_StatusName(result),
+            Rw_WifiStateName(wifi_state), Rw_StatusName(result),
             Spi2Bus_ReadyLevel(), (unsigned long)Spi2Bus_IrqCount(), (unsigned long)Spi2Bus_IrqLastTick(),
             (unsigned)xPortGetFreeHeapSize(), (unsigned)xPortGetMinimumEverFreeHeapSize(),
             (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned long)dropped,

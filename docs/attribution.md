@@ -22,3 +22,14 @@ Historical boot change:
 It identifies firmware 2.0.x protocol changes and removes boot-mode selection
 in favor of fixed SPI. This is evidence for the implementation assumption,
 not evidence of the firmware installed on this board.
+
+## RW007 station/JOIN ABI reference
+
+Consulted the historical [RT-Thread v4.0.3 WLAN device header](https://github.com/RT-Thread/rt-thread/blob/v4.0.3/components/drivers/wlan/wlan_dev.h)
+(Apache-2.0) for station mode, security bit values, `rt_wlan_info` fields,
+password capacity and station event IDs. These are represented as explicit
+byte offsets/constants in the PoC; no RT-Thread code or API is built.
+The standalone [Rust RW007 0.1.0 `JoinParams` documentation](https://docs.rs/rw007/latest/rw007/commands/struct.JoinParams.html)
+was used only as an independent cross-check for the 92-byte JOIN layout and
+field offsets. Its simplified security enum values are not used for the
+RT-Thread wire encoding, and no Rust implementation code was copied.

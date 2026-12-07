@@ -808,3 +808,310 @@ All three final builds were incremental and emitted no warnings. The native
 tests and builds establish software behavior and compilation only. At that
 checkpoint the 32-byte GET_SN acceptance had not been flashed or verified;
 later user-provided hardware output confirms GET_SN success.
+
+## Session 04 audit: station mode and association BLOCKED
+
+Audit baseline: `feature/wifi-rw007-poc` at `dd2f7ec`, equal to
+`origin/feature/wifi-rw007-poc` at the start of the audit. Session 03's
+IDENTIFIED hardware result above remains valid. No station-mode, JOIN, callback,
+DHCP, TCP, TLS, or backend implementation was added in Session 04.
+
+The pinned protocol establishes the generic command envelope and command IDs,
+but not the complete portable wire formats required for this feature:
+
+- `SET_MODE` is command 1. The pinned driver passes `&mode` with
+  `sizeof(rt_wlan_mode_t)`. The enum definition, value width, and build flags
+  that determine its wire representation are not included in the pinned RW007
+  source. A fixed-width encoding cannot be selected from this evidence alone.
+- `JOIN` is command 7. The driver constructs `rw007_ap_info_value` containing
+  `struct rt_wlan_info` and `passwd[RT_WLAN_PASSWORD_MAX_LENGTH]`, fills fields
+  for security, 2.4 GHz band, rate, channel, hidden, RSSI, SSID and BSSID, then
+  sends `sizeof(value)`. The referenced RT-Thread header/configuration defining
+  field types, password maximum, structure alignment/padding, SSID representation
+  and security enum values is not pinned here. The raw struct is not a portable
+  wire format; no request length or byte layout is assumed.
+- Callback packets use generic data type 6 and a response-shaped body. The
+  pinned dispatcher reads the event ID from `resp.cmd`; connection/disconnection
+  IDs and their meaning are RT-Thread `RT_WLAN_DEV_EVT_*` constants not defined
+  in the RW007 repository. The source forwards non-AP events to the station
+  event handler, but does not define a portable set of station event IDs or a
+  success/failure payload contract. A callback parser must not mark CONNECTED
+  until the matching event IDs and packet semantics are sourced.
+
+These findings are visible in the [pinned command/type declarations](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/inc/spi_wifi_rw007.h#L149-L159),
+[SET_MODE and JOIN construction](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L902-L924),
+and [callback dispatch](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L636-L663).
+
+### Evidence needed to resume
+
+Provide an authoritative schema or source revision matching the installed
+module firmware that defines: (1) SET_MODE bytes and length; (2) JOIN request
+field order, widths, byte order, SSID and password limits/termination, security
+encoding and padding; and (3) station connected, connect-failed and
+disconnected callback event IDs, body lengths, result semantics and ordering.
+The existing identity queries continue to pass their previous tests; the next
+work remains blocked until these protocol details are verifiable without ABI
+guesswork. Credentials remain unconfigured and no secret was added to the repo.
+No credential input file was created. The current root `.gitignore` does not
+yet list `secrets.h` or `.env`; before credentials are added, add and verify the
+ignore rule and track only a placeholder `*.example` file.
+
+### Session 04 audit-only verification
+
+No firmware or test source was changed. The full existing native suite passed
+68/68. Existing release and PoC images also rebuilt successfully:
+
+```text
+py -m platformio test -e native
+================= 68 test cases: 68 succeeded in 00:00:07.490 =================
+
+py -m platformio run -e rt_spark_wifi_poc
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc  SUCCESS   00:00:02.033
+
+py -m platformio run -e rt_spark_wifi_poc_slow
+RAM:   [===       ]  28.2% (used 36956 bytes from 131072 bytes)
+Flash: [          ]   2.0% (used 21336 bytes from 1048576 bytes)
+rt_spark_wifi_poc_slow  SUCCESS   00:00:02.079
+
+py -m platformio run -e rt_spark
+RAM:   [===       ]  27.9% (used 36508 bytes from 131072 bytes)
+Flash: [          ]   3.1% (used 32468 bytes from 1048576 bytes)
+rt_spark  SUCCESS   00:00:02.084
+```
+
+No compiler warnings were emitted and `git diff --check` passed. These
+commands exercised only the already-implemented identification firmware; they
+provide no evidence for SET_MODE, JOIN or station callback behavior. No upload
+was run.
+
+## Session 04: ABI-compatible station and read-only scan implementation
+
+The earlier Session 04 audit above is the initial blocked audit and is
+superseded by this software implementation. The statements in this section
+that the scan image was not hardware-tested describe the state at that
+checkpoint; the later user-verified scan result is recorded at the end of this
+file. JOIN and association compatibility remain unverified.
+
+### ABI evidence and wire layout
+
+The historical [RT-Thread v4.0.3 `wlan_dev.h`](https://github.com/RT-Thread/rt-thread/blob/v4.0.3/components/drivers/wlan/wlan_dev.h)
+defines `RT_WLAN_STATION=1`, `RT_WLAN_MODE_MAX=3`, security modes as bit-mask
+values, SSID length/value as one byte plus 33 bytes, and the 60-byte
+`rt_wlan_info`. Its station event IDs are CONNECT=1, CONNECT_FAIL=2 and
+DISCONNECT=3; SCAN_REPORT=9 and SCAN_DONE=10. The pinned RW007 package reads the
+callback ID from `resp.cmd` and uses this RT-Thread event numbering.
+
+A standalone layout probe compiled with the installed ARM GCC 7.2.1 and the
+firmware's Cortex-M4/Thumb/softfp flags reproduced the v4.0.3 declarations.
+It measured:
+
+| Type or field | Size / alignment / offset |
+| --- | --- |
+| `rt_wlan_mode_t` | 1 byte, align 1; station value 1 |
+| `rt_wlan_security_t` | 4 bytes, align 4 |
+| `rt_802_11_band_t` | 4 bytes, align 4; 2.4 GHz value 1 |
+| `rt_wlan_dev_event_t` | 1 byte under this compiler ABI |
+| `rt_wlan_ssid` | 34 bytes, align 1; `len` 0, `val[33]` 1 |
+| `rt_wlan_info` | 60 bytes, align 4; security 0, band 4, datarate 8, channel 12, RSSI 14, SSID 16, BSSID 50, hidden 56 |
+| `rw007_ap_info_value` | 92 bytes, align 4; info 0, `passwd[32]` 60 |
+
+The firmware now has ARM-only compile-time ABI assertions for those sizes and
+offsets. The assertions make a compiler/ABI change fail the build so SET_MODE
+is reviewed again. This probe used declarations transcribed from the pinned
+header; it does not prove which compiler flags or RT-Thread revision produced
+the firmware currently installed on the RW007.
+
+The Rust `JoinParams` documentation independently describes a 60+32=92 byte
+layout and the same `rt_wlan_info` offsets. Its simplified `Security` enum uses
+different numeric values, so the PoC uses the v4.0.3 RT-Thread security
+bitmasks instead (OPEN=0; WPA2 AES PSK=`0x00400004`).
+
+### Implemented protocol support
+
+- SET_MODE command 1 is encoded as a one-byte station enum value `01`; the
+  request is 17 bytes before the transport's three zero pad bytes.
+- JOIN command 7 is encoded as a fixed 92-byte `rw007_ap_info_value` with
+  explicit little-endian fields. The outer command packet is 108 bytes. It
+  accepts open networks with no password or WPA2 AES PSK with 8–31 printable
+  ASCII bytes. The limit is 31 because the pinned C driver reserves a NUL in
+  its 32-byte `passwd` array and its `passwd[key.len] = '\0'` would write out
+  of bounds when `key.len` is 32. SSIDs are length-delimited, limited to 1–32
+  bytes and reject embedded NUL. Channel 0 means unspecified; otherwise only
+  1–14 is accepted. No JOIN is sent by the demo and no credentials are stored.
+- Callback parsing validates the outer packet length, data type, nested length,
+  and for SCAN_REPORT requires at least the known 60-byte info prefix and a
+  valid SSID length before reading fields. Trailing bytes remain opaque.
+  Unknown event IDs are counted and ignored without changing
+  connection state. Connect, connect-fail and disconnect events map to
+  CONNECTED, FAULT and DISCONNECTED only after their callback envelope validates.
+- The opt-in `[env:rt_spark_wifi_scan]` inherits the already-used `/128`
+  SPI2 setting and enables `RW007_SCAN_DIAGNOSTIC`. It identifies the module,
+  requests station mode, then sends one read-only scan command. Callback drain
+  waits are bounded to 15 seconds; AP count is capped at 16 and overflow is
+  reported. Its summary is privacy-safe; the later diagnostic correction below
+  adds numeric packet and event metadata, but never prints SSIDs, BSSIDs, MACs,
+  serials, credentials or raw response bytes. JOIN remains disabled.
+- The normal `rt_spark_wifi_poc`, `rt_spark_wifi_poc_slow` and default release
+  build do not automatically run the scan. The release source filter remains
+  unchanged, SPI pins/timing, reset sequence and boot selection were not edited.
+
+This is an explicit credential interface through `Rw_EncodeJoin` arguments,
+not a credential-storage feature. A future caller must provide the AP settings
+at runtime and must not log them. The AP mode is not supported. WPA2 passphrases
+of 32–63 bytes, WPA3, enterprise authentication and non-printable passphrases
+are deliberately rejected by this PoC encoder.
+
+### Verification and hardware status
+
+- Native tests: **76/76 passed**, including fixed SET_MODE, JOIN and scan
+  callback fixtures, malformed lengths, unknown event behavior, 31/32-byte
+  password limits, no partial output and the 16-AP cap.
+- `rt_spark_wifi_poc`: passed; RAM 36,968 B, flash 22,072 B.
+- `rt_spark_wifi_poc_slow`: passed; RAM 36,968 B, flash 22,072 B.
+- `rt_spark_wifi_scan`: passed; RAM 36,968 B, flash 22,984 B.
+- `rt_spark`: passed; RAM 36,508 B, flash 32,468 B. Its source filter and
+  functional sources were not changed.
+- Builds emitted three existing unused-parameter warnings from the vendored
+  STM32CubeF4 `stm32f4xx_hal_flash_ex.c` (`Banks` in mass erase and WRP helper
+  functions); no warnings came from the new RW007 source. No board upload,
+  station association or scan was performed.
+
+At this checkpoint the scan image was **software-built, not board-tested**.
+The user later reported a successful hardware scan, recorded below. Scan
+success is not evidence of association, DHCP, TCP, TLS or internet access.
+Installed module firmware/compiler ABI compatibility remains an open question
+for JOIN and station callbacks.
+
+## Session 04: scan BAD_PACKET diagnostic correction
+
+### Hardware evidence and interpretation
+
+The user-reported scan failure followed successful identification, station-mode
+acknowledgement and scan-request submission. The captured 16-byte header was:
+
+```text
+00 40 31 00 A2 02 90 00 FE DC BA 98 76 54 32 10
+```
+
+The pinned `spi_slave_response` layout decodes this as phase 4, flags/ready 0,
+slave RX buffer field 1, slave TX buffer field 3, sequence `0x02A2` (674),
+advertised S2M length 144, and both valid slave magic values. The header is a
+valid phase-4 candidate only if 674 matches the host sequence for that drain
+exchange; the hardware report did not include that expected sequence. If
+accepted, 144 is the complete `spi_data_packet` size (8-byte outer header plus
+136 bytes of its declared payload), not 144 bytes of inner payload. Its 4-byte
+rounded SPI size is also 144 and fits the unchanged 1,528-byte RX buffer. The
+header alone does not establish a valid packet or scan result.
+
+The pinned C driver checks phase, magic and phase-4 sequence, transfers the
+advertised packet, queues it, then treats `slave_tx_buf > 0` as a signal to
+schedule another empty read. It does not establish from that code that the
+field's numeric value is an exact packet count. For a callback, `data_type` is
+6 and the inner response begins with event ID, value length and result. The
+driver's scan-report handler exposes one `rt_wlan_info` (the known 60-byte
+prefix) and passes `sizeof(rt_wlan_info)` to its event layer; it does not read
+trailing bytes. The extra 64 bytes implied by a structurally consistent
+144-byte fixture are therefore accepted only as opaque bytes by this PoC. Their
+meaning is unknown. These details come from the pinned
+[transport implementation](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c)
+and [wire definitions](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/inc/spi_wifi_rw007.h).
+
+### Cause established and limits
+
+The exact inner validation that produced the earlier `BAD_PACKET` cannot be
+identified from the supplied header: it contains no received data packet,
+outer `data_len`, `data_type`, callback event, nested length or SSID length.
+The earlier scan caller also collapsed any non-OK callback-parser status to
+`BAD_PACKET`, hiding which check failed. This status-normalization defect is
+confirmed in the source path; the underlying packet defect is not established.
+The 144-byte size itself is within the protocol's 1,528-byte maximum and is
+not a reason to relax any length checks.
+
+### Software diagnostic correction
+
+- Added numeric reasons for packet bounds, outer length, unsupported data type,
+  callback envelope, nested length, short scan record, invalid SSID length,
+  transport header/sequence/length, drain limit and timeout. The scan path now
+  preserves parser/transport status rather than replacing it with `BAD_PACKET`.
+- Diagnostics report status, reason, received length, phase, actual/expected
+  exchange sequence, advertised transport length, ready and buffer fields,
+  plus safely parsed numeric outer type, callback event, nested length, result
+  and opaque extension length. Unavailable values print `-`. No payload,
+  SSID, BSSID, MAC, serial, password or other identifier is logged.
+- The RX buffer remains 1,528 bytes. Header validation, exact outer and nested
+  length checks, 4-byte padding checks, sequence checks, timeouts, mutex and
+  CS cleanup are unchanged. SCAN_REPORT requires the complete 60-byte known
+  prefix; it reads only documented ABI fields within that prefix and does not
+  inspect trailing bytes.
+- The scan worker drains only after a validated exchange reports pending slave
+  data, with a maximum of 16 phase exchanges per burst and a 15-second overall
+  deadline. The numeric `slave_tx_buf` value is treated only as a nonzero
+  continue signal. Already-announced pending packets are drained after
+  SCAN_DONE before success is reported. UART logging is queued after CS and
+  the SPI mutex are released, with each queue wait capped at 20 ms and at most
+  four successful packet detail lines; failures remain reportable.
+- Native suite: **82/82 passed**. The independent fixtures cover the exact
+  hardware header, 80-byte scan callback, structurally consistent 144-byte
+  packet, malformed outer/nested/envelope lengths, invalid SSID length,
+  unknown data types, repeated callbacks, bounded drain budget and parser
+  failure after transport cleanup. These are software fixtures, not captures
+  from the module's 144-byte payload.
+- Firmware builds passed: `rt_spark_wifi_poc` and
+  `rt_spark_wifi_poc_slow` each used 36,976 B RAM / 22,960 B flash;
+  `rt_spark_wifi_scan` used 36,976 B RAM / 24,060 B flash; release `rt_spark`
+  used 36,508 B RAM / 32,468 B flash. No project-source warnings appeared in
+  these build outputs. The scan binary remains unflashed.
+
+The next controlled hardware run must compare the logged phase-4 sequence with
+the expected sequence and capture only bounded numeric parser metadata. It
+should establish whether the received packet is a callback (`type=6`), whether
+outer length is 136, which event ID and nested length were received, whether
+the known scan-info prefix and SSID length validate, and whether additional
+packets remain pending after SCAN_DONE. Do not infer scan success from
+nonzero bytes or this build. At this diagnostic checkpoint,
+`rt_spark_wifi_scan` had not yet been tested on the board; the later hardware
+scan result below supersedes that status. JOIN remains disabled and
+association/networking is unverified.
+
+## Session 04: read-only station scan verified on hardware
+
+The user reports the first successful scan using `rt_spark_wifi_scan` at SPI2
+/128 (328125 Hz). Results:
+
+- INIT command 0: OK; GET_SN command 4: OK (32 bytes); GET_VSR command 5: OK
+  (24 bytes); SET_MODE acknowledged.
+- Scan callback data type 6, event ID 9, value length 124 bytes. The known
+  `rt_wlan_info` prefix is 60 bytes; the remaining 64 bytes are opaque and
+  ignored.
+- The transport RX length was 144 bytes and outer `data_len` was 136 bytes.
+  The phase-4 sequence matched the expected exchange sequence.
+- Scan completed with `aps=9`, `overflow=0`, `unknown=0`; final state was
+  `STATION`, error `OK`. JOIN was not attempted.
+
+This hardware result follows the earlier `BAD_PACKET` report documented above.
+That report's exact inner rejection was not established from its header-only
+evidence; the later diagnostics preserve parser reasons, validate the packet
+envelope and 60-byte known prefix, and ignore the opaque extension. No SSID,
+BSSID, device identifier, credentials or raw payload are recorded here.
+`IDENTIFIED` plus a successful read-only scan does not establish JOIN,
+association, DHCP, TCP, TLS or backend connectivity.
+
+### Next milestone: opt-in JOIN hardware association test
+
+After separate approval, prepare a dedicated opt-in JOIN environment using the
+existing explicit 92-byte encoder. Add an ignored local credential file and a
+tracked placeholder/example only; verify ignore behavior before creating any
+local secrets. Limit input to a known 2.4 GHz WPA2-PSK network and the
+encoder's supported 8–31 printable ASCII password form. Never print
+credentials, serial numbers, MAC addresses or raw response data.
+
+Preserve the verified scan callback parser. Submit JOIN once with bounded
+timeouts; report its command acknowledgement separately from association.
+Accept `CONNECTED` only after a validated CONNECT callback; parse
+CONNECT_FAIL and DISCONNECT safely, treat unknown/malformed callbacks as
+non-success, and use a bounded association timeout without automatic retry
+loops. The hardware test stops at association evidence. Keep DHCP, TCP and
+TLS out of scope. Actual JOIN support and callback behavior in the installed
+module firmware remain unverified.
