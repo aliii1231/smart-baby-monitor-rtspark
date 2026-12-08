@@ -317,6 +317,8 @@ static void test_disconnect_callback_retains_numeric_result_without_reason_seman
 {
     uint8_t packet[sizeof(callback_disconnected)];
     RwCallback callback;
+    RwJoinAttempt attempt={0};
+    RwCallbackDecision decision=RW_CALLBACK_DECISION_IGNORED;
     RwWifiState state=RW_WIFI_STATE_ASSOCIATING;
     memcpy(packet,callback_disconnected,sizeof(packet));
     /* Callback result is the independently defined field at byte offset 16. */
@@ -326,8 +328,278 @@ static void test_disconnect_callback_retains_numeric_result_without_reason_seman
     TEST_ASSERT_EQUAL_UINT(RW_WLAN_EVENT_DISCONNECT,callback.event_id);
     TEST_ASSERT_EQUAL_UINT(0U,callback.value_length);
     TEST_ASSERT_EQUAL_UINT(42U,callback.remote_result);
-    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiApplyCallback(&state,&callback));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,1U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&callback,
+                                                100U,&decision));
+    /* Deliberately changed from the old ASSOCIATING -> DISCONNECTED rule:
+     * before any CONNECT, this event is provisional and keeps the wait open. */
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_PROVISIONAL,decision);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.provisional_disconnects);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_ASSOCIATING,state);
+}
+
+static void test_join_attempt_disconnect_then_connect_reaches_connected(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,1U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,100U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                1200U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_PROVISIONAL,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_ASSOCIATING,state);
+    connect.remote_result=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                1300U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_ACCEPTED,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.provisional_disconnects);
+}
+
+static void test_join_attempt_connect_only_reaches_connected(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,2U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,500U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                501U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_ACCEPTED,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    TEST_ASSERT_EQUAL_UINT(0U,attempt.provisional_disconnects);
+}
+
+static void test_join_attempt_provisional_disconnect_does_not_extend_deadline(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,3U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,100U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                15000U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_PROVISIONAL,decision);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.provisional_disconnects);
+    TEST_ASSERT_EQUAL_UINT(14900U,attempt.first_disconnect_after_ack_ms);
+    TEST_ASSERT_EQUAL_UINT(100U,attempt.start_tick);
+    TEST_ASSERT_FALSE(Rw_JoinAttemptExpired(&attempt,15099U));
+    TEST_ASSERT_TRUE(Rw_JoinAttemptExpired(&attempt,15100U));
+    Rw_WifiAssociationTimeout(&state);
+    Rw_JoinAttemptClose(&attempt);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+    TEST_ASSERT_FALSE(attempt.open);
+}
+
+static void test_join_attempt_connect_then_disconnect_is_real_link_loss(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,4U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,100U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                200U,&decision));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                300U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_ACCEPTED,decision);
     TEST_ASSERT_EQUAL(RW_WIFI_STATE_DISCONNECTED,state);
+    TEST_ASSERT_TRUE(attempt.connected);
+}
+
+static void test_join_attempt_connect_fail_after_provisional_disconnect_faults(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    RwCallback failed={.kind=RW_CALLBACK_CONNECT_FAILED,.remote_result=7U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,5U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,100U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                200U,&decision));
+    TEST_ASSERT_EQUAL(RW_REMOTE_ERROR,Rw_JoinAttemptApply(&attempt,&state,
+        &failed,300U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_ACCEPTED,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+}
+
+static void test_join_attempt_connect_before_ack_survives_successful_ack(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,6U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                150U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,200U));
+    TEST_ASSERT_EQUAL_UINT(200U,attempt.start_tick);
+    TEST_ASSERT_FALSE(Rw_JoinAttemptExpired(&attempt,20000U));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+}
+
+static void test_join_attempt_connect_before_failed_ack_forces_fault_and_closes(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,7U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                150U,&decision));
+    TEST_ASSERT_EQUAL(RW_TIMEOUT,Rw_JoinAttemptAck(&attempt,&state,
+                                                  RW_TIMEOUT,200U));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+    TEST_ASSERT_FALSE(attempt.open);
+}
+
+static void test_join_attempt_pre_ack_disconnect_ack_then_connect(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,8U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                150U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_PROVISIONAL,decision);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,200U));
+    TEST_ASSERT_EQUAL_UINT(200U,attempt.start_tick);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                250U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.provisional_disconnects);
+    TEST_ASSERT_FALSE(attempt.has_disconnect_after_ack);
+}
+
+static void test_join_attempt_connect_without_attempt_or_after_timeout_is_stale(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                100U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_IGNORED,decision);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.stale_events);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_STATION,state);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,9U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,1000U));
+    TEST_ASSERT_TRUE(Rw_JoinAttemptExpired(&attempt,16000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                16000U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_IGNORED,decision);
+    TEST_ASSERT_EQUAL_UINT(2U,attempt.stale_events);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_ASSOCIATING,state);
+    Rw_WifiAssociationTimeout(&state);
+    Rw_JoinAttemptClose(&attempt);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                16001U,&decision));
+    TEST_ASSERT_EQUAL_UINT(3U,attempt.stale_events);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+}
+
+static void test_join_attempt_nonzero_connect_result_is_failure(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=1U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,10U,15000U));
+    TEST_ASSERT_EQUAL(RW_REMOTE_ERROR,Rw_JoinAttemptApply(&attempt,&state,
+        &connect,100U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_REJECTED,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_FAULT,state);
+    TEST_ASSERT_FALSE(attempt.connected);
+}
+
+static void test_join_attempt_duplicate_connect_is_ignored_and_counted(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,11U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                100U,&decision));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                101U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_IGNORED,decision);
+    TEST_ASSERT_EQUAL_UINT(1U,attempt.stale_events);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+}
+
+static void test_join_attempt_deadline_is_wrap_safe(void)
+{
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    const uint32_t start=0xFFFFFF00UL;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,12U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,start));
+    TEST_ASSERT_FALSE(Rw_JoinAttemptExpired(&attempt,start+14999UL));
+    TEST_ASSERT_TRUE(Rw_JoinAttemptExpired(&attempt,start+15000UL));
+    TEST_ASSERT_EQUAL(start,attempt.start_tick);
+}
+
+static void test_join_attempt_claim_is_one_shot(void)
+{
+    uint8_t attempted=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ClaimJoinAttempt(&attempted,
+                                               RW_WIFI_STATE_STATION));
+    TEST_ASSERT_EQUAL_UINT(1U,attempted);
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ClaimJoinAttempt(&attempted,
+                                               RW_WIFI_STATE_STATION));
+}
+
+static void test_callback_trace_includes_attempt_id_and_provisional_decision(void)
+{
+    RwJoinAttempt attempt={0};
+    RwCallbackTrace trace={0};
+    RwCallback callback={.kind=RW_CALLBACK_DISCONNECTED,
+                         .event_id=RW_WLAN_EVENT_DISCONNECT};
+    RwCallbackDecision decision;
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    const RwCallbackTraceRecord *record=NULL;
+    char line[192];
+    TEST_ASSERT_EQUAL(0,RW_CALLBACK_DECISION_ACCEPTED);
+    TEST_ASSERT_EQUAL(1,RW_CALLBACK_DECISION_REJECTED);
+    TEST_ASSERT_EQUAL(2,RW_CALLBACK_DECISION_IGNORED);
+    TEST_ASSERT_EQUAL(3,RW_CALLBACK_DECISION_PROVISIONAL);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,42U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&callback,
+                                                100U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_PROVISIONAL,decision);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_CallbackTraceAppendForAttempt(&trace,&callback,
+        RW_CALLBACK_PHASE_JOIN_SUBMISSION,state,state,RW_OK,decision,
+        attempt.attempt_id,&record));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_FormatCallbackTrace(line,sizeof(line),record));
+    TEST_ASSERT_EQUAL_STRING(
+        "RW007 cb seq=1 attempt=42 phase=JOIN_SUBMIT event=3 kind=disconnected rr=0 vl=0 decision=PROVISIONAL parse=OK status=OK state=ASSOCIATING>ASSOCIATING",
+        line);
 }
 static void test_callback_trace_records_order_context_and_privacy_safe_fields(void)
 {
@@ -348,7 +620,7 @@ static void test_callback_trace_records_order_context_and_privacy_safe_fields(vo
     TEST_ASSERT_EQUAL_UINT(1U,record->sequence);
     TEST_ASSERT_EQUAL(RW_OK,Rw_FormatCallbackTrace(line,sizeof(line),record));
     TEST_ASSERT_EQUAL_STRING(
-        "RW007 cb seq=1 phase=JOIN_SUBMIT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=STATION>STATION",
+        "RW007 cb seq=1 attempt=0 phase=JOIN_SUBMIT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=STATION>STATION",
         line);
     TEST_ASSERT_NULL(strstr(line,"SECRET"));
     TEST_ASSERT_NULL(strstr(line,"02:11:22:33:44:55"));
@@ -358,12 +630,12 @@ static void test_callback_trace_records_order_context_and_privacy_safe_fields(vo
     callback.value_length=0U;
     TEST_ASSERT_EQUAL(RW_OK,Rw_CallbackTraceAppend(&trace,&callback,
         RW_CALLBACK_PHASE_ASSOCIATION_WAIT,RW_WIFI_STATE_ASSOCIATING,
-        RW_WIFI_STATE_DISCONNECTED,RW_OK,RW_CALLBACK_DECISION_ACCEPTED,
+        RW_WIFI_STATE_ASSOCIATING,RW_OK,RW_CALLBACK_DECISION_PROVISIONAL,
         &record));
     TEST_ASSERT_EQUAL_UINT(2U,record->sequence);
     TEST_ASSERT_EQUAL(RW_OK,Rw_FormatCallbackTrace(line,sizeof(line),record));
     TEST_ASSERT_EQUAL_STRING(
-        "RW007 cb seq=2 phase=JOIN_WAIT event=3 kind=disconnected rr=0 vl=0 decision=ACCEPTED parse=OK status=OK state=ASSOCIATING>DISCONNECTED",
+        "RW007 cb seq=2 attempt=0 phase=JOIN_WAIT event=3 kind=disconnected rr=0 vl=0 decision=PROVISIONAL parse=OK status=OK state=ASSOCIATING>ASSOCIATING",
         line);
     TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
         Rw_FormatCallbackTrace(line,8U,record));
@@ -392,7 +664,7 @@ static void test_post_disconnect_delayed_connect_is_traced_without_state_change(
         RW_CALLBACK_DECISION_REJECTED,&record));
     TEST_ASSERT_EQUAL(RW_OK,Rw_FormatCallbackTrace(line,sizeof(line),record));
     TEST_ASSERT_EQUAL_STRING(
-        "RW007 cb seq=1 phase=POST_DISCONNECT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=DISCONNECTED>DISCONNECTED",
+        "RW007 cb seq=1 attempt=0 phase=POST_DISCONNECT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=DISCONNECTED>DISCONNECTED",
         line);
     TEST_ASSERT_EQUAL_UINT(1U,observation.callbacks);
     TEST_ASSERT_EQUAL_STRING("CALLBACKS_OBSERVED",
@@ -1717,6 +1989,20 @@ int main(void)
     RUN_TEST(test_join_ack_without_connect_stays_unassociated);
     RUN_TEST(test_connect_requires_zero_result_and_empty_value);
     RUN_TEST(test_disconnect_callback_retains_numeric_result_without_reason_semantics);
+    RUN_TEST(test_join_attempt_disconnect_then_connect_reaches_connected);
+    RUN_TEST(test_join_attempt_connect_only_reaches_connected);
+    RUN_TEST(test_join_attempt_provisional_disconnect_does_not_extend_deadline);
+    RUN_TEST(test_join_attempt_connect_then_disconnect_is_real_link_loss);
+    RUN_TEST(test_join_attempt_connect_fail_after_provisional_disconnect_faults);
+    RUN_TEST(test_join_attempt_connect_before_ack_survives_successful_ack);
+    RUN_TEST(test_join_attempt_connect_before_failed_ack_forces_fault_and_closes);
+    RUN_TEST(test_join_attempt_pre_ack_disconnect_ack_then_connect);
+    RUN_TEST(test_join_attempt_connect_without_attempt_or_after_timeout_is_stale);
+    RUN_TEST(test_join_attempt_nonzero_connect_result_is_failure);
+    RUN_TEST(test_join_attempt_duplicate_connect_is_ignored_and_counted);
+    RUN_TEST(test_join_attempt_deadline_is_wrap_safe);
+    RUN_TEST(test_join_attempt_claim_is_one_shot);
+    RUN_TEST(test_callback_trace_includes_attempt_id_and_provisional_decision);
     RUN_TEST(test_callback_trace_records_order_context_and_privacy_safe_fields);
     RUN_TEST(test_post_disconnect_delayed_connect_is_traced_without_state_change);
     RUN_TEST(test_post_disconnect_no_callbacks_has_explicit_status);

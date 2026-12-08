@@ -59,6 +59,8 @@ static uint8_t callback_trace_logged[RW_CALLBACK_TRACE_CAPACITY];
 static uint32_t callback_log_queue_drops;
 static RwCallbackPhase callback_phase = RW_CALLBACK_PHASE_OTHER;
 static RwPostDisconnectObservation post_disconnect_observation;
+static RwJoinAttempt join_attempt;
+static uint8_t ignore_pending_callbacks;
 #endif
 
 static BaseType_t report(const char *format, ...)
@@ -100,9 +102,9 @@ static void capture_callback(const RwCallback *callback,
                              RwStatus apply_status,
                              RwCallbackDecision decision)
 {
-    RwStatus stored = Rw_CallbackTraceAppend(&callback_trace, callback,
-        callback_phase, state_before, state_after, apply_status, decision,
-        NULL);
+    RwStatus stored = Rw_CallbackTraceAppendForAttempt(&callback_trace,
+        callback, callback_phase, state_before, state_after, apply_status,
+        decision, join_attempt.attempt_id, NULL);
     if (stored == RW_OK) {
         flush_callback_trace();
     } else {
@@ -120,6 +122,7 @@ static void capture_callback(const RwCallback *callback,
         overflow_record.apply_status = apply_status;
         overflow_record.phase = callback_phase;
         overflow_record.decision = decision;
+        overflow_record.attempt_id = join_attempt.attempt_id;
         char line[LOG_LINE_SIZE];
         if (Rw_FormatCallbackTrace(line, sizeof(line), &overflow_record) != RW_OK ||
             report("%s", line) != pdPASS)
@@ -284,6 +287,7 @@ static void logger(void *arg)
 static RwStatus process_callback(const RwCallback *callback)
 {
 #if RW007_JOIN_DIAGNOSTIC
+    if (ignore_pending_callbacks != 0U) return RW_OK;
     if (callback_phase == RW_CALLBACK_PHASE_POST_DISCONNECT)
         Rw_PostDisconnectObservationRecordCallback(
             &post_disconnect_observation);
@@ -304,12 +308,17 @@ static RwStatus process_callback(const RwCallback *callback)
     }
 
     RwWifiState previous_state = wifi_state;
+#if RW007_JOIN_DIAGNOSTIC
+    RwCallbackDecision decision = RW_CALLBACK_DECISION_IGNORED;
+    RwStatus result = Rw_JoinAttemptApply(&join_attempt, &wifi_state,
+        callback, HAL_GetTick(), &decision);
+#else
     RwStatus result = Rw_WifiApplyCallback(&wifi_state, callback);
+#endif
     if (callback->kind == RW_CALLBACK_UNKNOWN) {
         ++unknown_callbacks;
 #if RW007_JOIN_DIAGNOSTIC
-        capture_callback(callback, previous_state, wifi_state, result,
-                         RW_CALLBACK_DECISION_IGNORED);
+        capture_callback(callback, previous_state, wifi_state, result, decision);
 #else
         if (unknown_callbacks == 1U)
             report("RW007 callback unknown id=%lu ignored",
@@ -318,9 +327,7 @@ static RwStatus process_callback(const RwCallback *callback)
         return RW_OK;
     }
 #if RW007_JOIN_DIAGNOSTIC
-    capture_callback(callback, previous_state, wifi_state, result,
-        result == RW_OK ? RW_CALLBACK_DECISION_ACCEPTED
-                        : RW_CALLBACK_DECISION_REJECTED);
+    capture_callback(callback, previous_state, wifi_state, result, decision);
 #else
     /* The pinned dispatcher forwards station events with NULL event data and
      * does not interpret resp.result. Report it numerically; never call it a
@@ -331,6 +338,11 @@ static RwStatus process_callback(const RwCallback *callback)
            (unsigned long)callback->remote_result,
            (unsigned long)callback->value_length, Rw_StatusName(result),
            Rw_WifiStateName(previous_state), Rw_WifiStateName(wifi_state));
+#endif
+#if RW007_JOIN_DIAGNOSTIC
+    /* A validated connect failure is a state outcome, not a malformed
+     * command packet. Keep draining so the JOIN response can still arrive. */
+    if (result == RW_REMOTE_ERROR) return RW_OK;
 #endif
     return result;
 }
@@ -667,19 +679,88 @@ static void report_ap_selection(RwApSelectionStatus reason,
 }
 
 #if RW007_LOCAL_CREDENTIALS_PRESENT && RW007_JOIN_ENABLE
+static RwStatus drain_pending_before_join(void)
+{
+    if (transport.pending == 0U) return RW_OK;
+    uint8_t budget = Rw_ScanDrainBudget(transport.pending);
+    if (budget == 0U) return RW_BAD_PACKET;
+
+    RwStatus result = RW_OK;
+    uint8_t drained = 0U;
+    ignore_pending_callbacks = 1U;
+    while (transport.pending != 0U && drained < budget) {
+        uint16_t received = 0U;
+        result = Rw_Exchange(&transport, Spi2Bus_Io(), tx, 0U,
+                             rx, sizeof(rx), &received);
+        report_trace(&transport.trace);
+        if (result == RW_TIMEOUT || result == RW_NOT_READY) break;
+        if (result != RW_OK) break;
+        ++drained;
+
+        if (received != 0U) {
+            uint8_t handled = 0U, is_callback = 0U;
+            RwPacketDiagnostics packet_diag;
+            result = process_rx_packet(rx, received, &handled, &is_callback,
+                                       &packet_diag);
+            (void)is_callback;
+            if (handled == 0U || result != RW_OK) {
+                if (result == RW_OK) result = RW_UNEXPECTED;
+                break;
+            }
+        }
+    }
+    ignore_pending_callbacks = 0U;
+    if (result != RW_OK) return result;
+    return transport.pending == 0U ? RW_OK : RW_BAD_PACKET;
+}
+
+static void report_join_timeout(void)
+{
+    if (join_attempt.has_disconnect_after_ack != 0U) {
+        report("RW007 JOIN state=FAULT status=TIMEOUT attempt=%lu provisional=%lu first_ms=%lu stale=%lu",
+            (unsigned long)join_attempt.attempt_id,
+            (unsigned long)join_attempt.provisional_disconnects,
+            (unsigned long)join_attempt.first_disconnect_after_ack_ms,
+            (unsigned long)join_attempt.stale_events);
+    } else {
+        report("RW007 JOIN state=FAULT status=TIMEOUT attempt=%lu provisional=%lu first_ms=NA stale=%lu",
+            (unsigned long)join_attempt.attempt_id,
+            (unsigned long)join_attempt.provisional_disconnects,
+            (unsigned long)join_attempt.stale_events);
+    }
+}
+
 static RwStatus wait_for_association(void)
 {
-    uint32_t started = HAL_GetTick();
-    while (wifi_state == RW_WIFI_STATE_ASSOCIATING) {
-        uint32_t elapsed = (uint32_t)(HAL_GetTick() - started);
-        if (elapsed >= RW007_JOIN_TIMEOUT_MS) {
+    for (;;) {
+        if (wifi_state == RW_WIFI_STATE_CONNECTED) {
+            report_join_status(RW_OK);
+            return RW_OK;
+        }
+        if (wifi_state == RW_WIFI_STATE_DISCONNECTED) {
+            Rw_JoinAttemptClose(&join_attempt);
+            report_join_status(RW_REMOTE_ERROR);
+            if (join_attempt.connected != 0U) observe_after_disconnect();
+            return RW_REMOTE_ERROR;
+        }
+        if (wifi_state == RW_WIFI_STATE_FAULT) {
+            Rw_JoinAttemptClose(&join_attempt);
+            report_join_status(RW_REMOTE_ERROR);
+            return RW_REMOTE_ERROR;
+        }
+        uint32_t now_tick = HAL_GetTick();
+        if (Rw_JoinAttemptExpired(&join_attempt, now_tick) != 0U) {
             Rw_WifiAssociationTimeout(&wifi_state);
-            report_join_status(RW_TIMEOUT);
+            Rw_JoinAttemptClose(&join_attempt);
+            report_join_timeout();
             return RW_TIMEOUT;
         }
 
+        uint32_t elapsed = (uint32_t)(now_tick - join_attempt.start_tick);
+        uint32_t remaining = join_attempt.timeout_ms - elapsed;
+        uint32_t wait_ms = remaining < 250U ? remaining : 250U;
         if (transport.pending == 0U &&
-            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250U)) == 0U) {
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait_ms)) == 0U) {
             (void)HAL_IWDG_Refresh(&watchdog);
             continue;
         }
@@ -687,6 +768,7 @@ static RwStatus wait_for_association(void)
             ? Rw_ScanDrainBudget(transport.pending) : 1U;
         if (budget == 0U) {
             wifi_state = RW_WIFI_STATE_FAULT;
+            Rw_JoinAttemptClose(&join_attempt);
             report_join_status(RW_BAD_PACKET);
             return RW_BAD_PACKET;
         }
@@ -698,6 +780,7 @@ static RwStatus wait_for_association(void)
             if (result == RW_TIMEOUT || result == RW_NOT_READY) break;
             if (result != RW_OK) {
                 wifi_state = RW_WIFI_STATE_FAULT;
+                Rw_JoinAttemptClose(&join_attempt);
                 report_join_status(result);
                 return result;
             }
@@ -709,6 +792,7 @@ static RwStatus wait_for_association(void)
                 (void)is_callback;
                 if (handled == 0U || result != RW_OK) {
                     wifi_state = RW_WIFI_STATE_FAULT;
+                    Rw_JoinAttemptClose(&join_attempt);
                     report_join_status(result == RW_OK ? RW_UNEXPECTED : result);
                     return result == RW_OK ? RW_UNEXPECTED : result;
                 }
@@ -717,11 +801,14 @@ static RwStatus wait_for_association(void)
                     return RW_OK;
                 }
                 if (wifi_state == RW_WIFI_STATE_DISCONNECTED) {
+                    Rw_JoinAttemptClose(&join_attempt);
                     report_join_status(RW_REMOTE_ERROR);
-                    observe_after_disconnect();
+                    if (join_attempt.connected != 0U)
+                        observe_after_disconnect();
                     return RW_REMOTE_ERROR;
                 }
                 if (wifi_state == RW_WIFI_STATE_FAULT) {
+                    Rw_JoinAttemptClose(&join_attempt);
                     report_join_status(RW_REMOTE_ERROR);
                     return RW_REMOTE_ERROR;
                 }
@@ -730,7 +817,6 @@ static RwStatus wait_for_association(void)
         }
         (void)HAL_IWDG_Refresh(&watchdog);
     }
-    return wifi_state == RW_WIFI_STATE_CONNECTED ? RW_OK : RW_REMOTE_ERROR;
 }
 #endif
 
@@ -770,12 +856,7 @@ static RwStatus run_join_diagnostic(void)
 
     size_t response_length = 0U;
     uint16_t submit_sequence = 0U, response_sequence = 0U;
-    callback_phase = RW_CALLBACK_PHASE_JOIN_SUBMISSION;
-    result = command_packet(RW_CMD_JOIN, (uint16_t)packet_length, NULL, 0U,
-                            &response_length, &submit_sequence,
-                            &response_sequence);
-    /* tx contains the serialized password until the response arrives. */
-    Rw_SecureClear(tx, sizeof(tx));
+    result = drain_pending_before_join();
     if (result != RW_OK) {
         report_join_status(result);
         goto cleanup_credentials;
@@ -786,15 +867,56 @@ static RwStatus run_join_diagnostic(void)
         report_join_status(result);
         goto cleanup_credentials;
     }
-    report("RW007 JOIN ack=OK submit_seq=%u response_seq=%u",
+    result = Rw_JoinAttemptBegin(&join_attempt, (uint32_t)join_attempted,
+                                 RW007_JOIN_TIMEOUT_MS);
+    if (result != RW_OK) {
+        wifi_state = RW_WIFI_STATE_FAULT;
+        Rw_JoinAttemptClose(&join_attempt);
+        report_join_status(result);
+        goto cleanup_credentials;
+    }
+    callback_phase = RW_CALLBACK_PHASE_JOIN_SUBMISSION;
+    result = command_packet(RW_CMD_JOIN, (uint16_t)packet_length, NULL, 0U,
+                            &response_length, &submit_sequence,
+                            &response_sequence);
+    /* tx contains the serialized password until the response arrives. */
+    Rw_SecureClear(tx, sizeof(tx));
+    RwStatus ack_result = Rw_JoinAttemptAck(&join_attempt, &wifi_state,
+                                             result, HAL_GetTick());
+    if (result != RW_OK) {
+        report_join_status(result);
+        goto cleanup_credentials;
+    }
+    if (ack_result != RW_OK) {
+        result = ack_result;
+        wifi_state = RW_WIFI_STATE_FAULT;
+        Rw_JoinAttemptClose(&join_attempt);
+        report_join_status(result);
+        goto cleanup_credentials;
+    }
+    report("RW007 JOIN ack=OK attempt=%lu submit_seq=%u response_seq=%u",
+           (unsigned long)join_attempt.attempt_id,
            (unsigned)submit_sequence, (unsigned)response_sequence);
-    report_join_status(RW_OK); /* state is ASSOCIATING, never ASSOCIATED here. */
+    if (wifi_state == RW_WIFI_STATE_CONNECTED) {
+        result = RW_OK;
+        report_join_status(RW_OK);
+        goto cleanup_credentials;
+    }
+    if (wifi_state == RW_WIFI_STATE_FAULT) {
+        result = RW_REMOTE_ERROR;
+        Rw_JoinAttemptClose(&join_attempt);
+        report_join_status(result);
+        goto cleanup_credentials;
+    }
+    report_join_status(RW_OK); /* ACK alone remains ASSOCIATING. */
     callback_phase = RW_CALLBACK_PHASE_ASSOCIATION_WAIT;
     result = wait_for_association();
 
 cleanup_credentials:
     callback_phase = RW_CALLBACK_PHASE_OTHER;
     flush_callback_trace();
+    if (wifi_state != RW_WIFI_STATE_CONNECTED)
+        Rw_JoinAttemptClose(&join_attempt);
     Rw_SecureClear(target_ssid, sizeof(target_ssid));
     Rw_SecureClear(target_password, sizeof(target_password));
     Rw_SecureClear(&selected, sizeof(selected));
@@ -816,6 +938,7 @@ static void service_associated_link(void)
         ? Rw_ScanDrainBudget(transport.pending) : 1U;
     if (budget == 0U) {
         wifi_state = RW_WIFI_STATE_FAULT;
+        Rw_JoinAttemptClose(&join_attempt);
         report_join_status(RW_BAD_PACKET);
         return;
     }
@@ -827,6 +950,7 @@ static void service_associated_link(void)
         if (result == RW_TIMEOUT || result == RW_NOT_READY) return;
         if (result != RW_OK) {
             wifi_state = RW_WIFI_STATE_FAULT;
+            Rw_JoinAttemptClose(&join_attempt);
             report_join_status(result);
             return;
         }
@@ -838,11 +962,20 @@ static void service_associated_link(void)
             (void)is_callback;
             if (handled == 0U || result != RW_OK) {
                 wifi_state = RW_WIFI_STATE_FAULT;
+                Rw_JoinAttemptClose(&join_attempt);
                 report_join_status(result == RW_OK ? RW_UNEXPECTED : result);
                 return;
             }
             if (wifi_state != RW_WIFI_STATE_CONNECTED) {
-                report_join_status(RW_OK);
+                if (wifi_state == RW_WIFI_STATE_DISCONNECTED &&
+                    join_attempt.connected != 0U) {
+                    Rw_JoinAttemptClose(&join_attempt);
+                    report_join_status(RW_REMOTE_ERROR);
+                    observe_after_disconnect();
+                } else {
+                    Rw_JoinAttemptClose(&join_attempt);
+                    report_join_status(RW_REMOTE_ERROR);
+                }
                 return;
             }
         }

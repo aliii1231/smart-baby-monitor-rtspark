@@ -468,18 +468,21 @@ static const char *callback_phase_name(RwCallbackPhase phase)
 
 static const char *callback_decision_name(RwCallbackDecision decision)
 {
-    static const char *const names[] = { "ACCEPTED", "REJECTED", "IGNORED" };
+    static const char *const names[] = {
+        "ACCEPTED", "REJECTED", "IGNORED", "PROVISIONAL"
+    };
     return (unsigned)decision < sizeof(names)/sizeof(names[0])
         ? names[decision] : "UNKNOWN";
 }
 
-RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
+RwStatus Rw_CallbackTraceAppendForAttempt(RwCallbackTrace *trace,
                                 const RwCallback *callback,
                                 RwCallbackPhase phase,
                                 RwWifiState state_before,
                                 RwWifiState state_after,
                                 RwStatus apply_status,
                                 RwCallbackDecision decision,
+                                uint32_t attempt_id,
                                 const RwCallbackTraceRecord **record)
 {
     if (record != NULL) *record = NULL;
@@ -501,8 +504,22 @@ RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
     slot->apply_status = apply_status;
     slot->phase = phase;
     slot->decision = decision;
+    slot->attempt_id = attempt_id;
     if (record != NULL) *record = slot;
     return RW_OK;
+}
+
+RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
+                                const RwCallback *callback,
+                                RwCallbackPhase phase,
+                                RwWifiState state_before,
+                                RwWifiState state_after,
+                                RwStatus apply_status,
+                                RwCallbackDecision decision,
+                                const RwCallbackTraceRecord **record)
+{
+    return Rw_CallbackTraceAppendForAttempt(trace, callback, phase,
+        state_before, state_after, apply_status, decision, 0U, record);
 }
 
 RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
@@ -510,8 +527,9 @@ RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
 {
     if (out == NULL || capacity == 0U || record == NULL) return RW_BAD_LENGTH;
     int written = snprintf(out, capacity,
-        "RW007 cb seq=%lu phase=%s event=%lu kind=%s rr=%lu vl=%lu decision=%s parse=OK status=%s state=%s>%s",
+        "RW007 cb seq=%lu attempt=%lu phase=%s event=%lu kind=%s rr=%lu vl=%lu decision=%s parse=OK status=%s state=%s>%s",
         (unsigned long)record->sequence,
+        (unsigned long)record->attempt_id,
         callback_phase_name(record->phase),
         (unsigned long)record->event_id, Rw_CallbackName(record->kind),
         (unsigned long)record->remote_result,
@@ -534,6 +552,126 @@ RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state)
         return RW_UNEXPECTED;
     *attempted = 1U;
     return RW_OK;
+}
+
+static void increment_join_counter(uint32_t *counter)
+{
+    if (counter != NULL && *counter != UINT32_MAX) ++*counter;
+}
+
+RwStatus Rw_JoinAttemptBegin(RwJoinAttempt *attempt, uint32_t attempt_id,
+                             uint32_t timeout_ms)
+{
+    if (attempt == NULL || attempt_id == 0U) return RW_BAD_LENGTH;
+    if (attempt->open != 0U) return RW_UNEXPECTED;
+    uint32_t stale_events = attempt->stale_events;
+    memset(attempt, 0, sizeof(*attempt));
+    attempt->open = 1U;
+    attempt->attempt_id = attempt_id;
+    attempt->timeout_ms = timeout_ms;
+    attempt->stale_events = stale_events;
+    return RW_OK;
+}
+
+RwStatus Rw_JoinAttemptAck(RwJoinAttempt *attempt, RwWifiState *state,
+                           RwStatus ack_status, uint32_t now_tick)
+{
+    if (attempt == NULL || state == NULL) return RW_BAD_LENGTH;
+    if (attempt->open == 0U || attempt->acked != 0U) return RW_UNEXPECTED;
+    if (ack_status != RW_OK) {
+        *state = RW_WIFI_STATE_FAULT;
+        Rw_JoinAttemptClose(attempt);
+        return ack_status;
+    }
+    attempt->acked = 1U;
+    attempt->start_tick = now_tick;
+    return RW_OK;
+}
+
+uint8_t Rw_JoinAttemptExpired(const RwJoinAttempt *attempt,
+                              uint32_t now_tick)
+{
+    if (attempt == NULL || attempt->open == 0U || attempt->acked == 0U ||
+        attempt->connected != 0U)
+        return 0U;
+    return (uint32_t)(now_tick - attempt->start_tick) >= attempt->timeout_ms
+        ? 1U : 0U;
+}
+
+RwStatus Rw_JoinAttemptApply(RwJoinAttempt *attempt, RwWifiState *state,
+                             const RwCallback *callback, uint32_t now_tick,
+                             RwCallbackDecision *decision)
+{
+    if (decision != NULL) *decision = RW_CALLBACK_DECISION_IGNORED;
+    if (attempt == NULL || state == NULL || callback == NULL)
+        return RW_BAD_LENGTH;
+    if (attempt->open == 0U ||
+        Rw_JoinAttemptExpired(attempt, now_tick) != 0U) {
+        increment_join_counter(&attempt->stale_events);
+        return RW_OK;
+    }
+
+    switch (callback->kind) {
+    case RW_CALLBACK_CONNECTED:
+        if (attempt->connected != 0U ||
+            *state != RW_WIFI_STATE_ASSOCIATING) {
+            increment_join_counter(&attempt->stale_events);
+            return RW_OK;
+        }
+        if (callback->remote_result != 0U) {
+            *state = RW_WIFI_STATE_FAULT;
+            if (decision != NULL) *decision = RW_CALLBACK_DECISION_REJECTED;
+            return RW_REMOTE_ERROR;
+        }
+        attempt->connected = 1U;
+        *state = RW_WIFI_STATE_CONNECTED;
+        if (decision != NULL) *decision = RW_CALLBACK_DECISION_ACCEPTED;
+        return RW_OK;
+
+    case RW_CALLBACK_CONNECT_FAILED:
+        if (attempt->connected != 0U ||
+            *state != RW_WIFI_STATE_ASSOCIATING) {
+            increment_join_counter(&attempt->stale_events);
+            return RW_OK;
+        }
+        *state = RW_WIFI_STATE_FAULT;
+        if (decision != NULL) *decision = RW_CALLBACK_DECISION_ACCEPTED;
+        return RW_REMOTE_ERROR;
+
+    case RW_CALLBACK_DISCONNECTED:
+        if (attempt->connected == 0U) {
+            if (*state != RW_WIFI_STATE_ASSOCIATING) {
+                increment_join_counter(&attempt->stale_events);
+                return RW_OK;
+            }
+            increment_join_counter(&attempt->provisional_disconnects);
+            if (attempt->acked != 0U &&
+                attempt->has_disconnect_after_ack == 0U) {
+                attempt->has_disconnect_after_ack = 1U;
+                attempt->first_disconnect_after_ack_ms =
+                    (uint32_t)(now_tick - attempt->start_tick);
+            }
+            if (decision != NULL)
+                *decision = RW_CALLBACK_DECISION_PROVISIONAL;
+            return RW_OK;
+        }
+        if (*state != RW_WIFI_STATE_CONNECTED) {
+            increment_join_counter(&attempt->stale_events);
+            return RW_OK;
+        }
+        *state = RW_WIFI_STATE_DISCONNECTED;
+        if (decision != NULL) *decision = RW_CALLBACK_DECISION_ACCEPTED;
+        return RW_OK;
+
+    default:
+        increment_join_counter(&attempt->stale_events);
+        return RW_OK;
+    }
+}
+
+void Rw_JoinAttemptClose(RwJoinAttempt *attempt)
+{
+    if (attempt != NULL) attempt->open = 0U;
 }
 
 void Rw_PostDisconnectObservationBegin(RwPostDisconnectObservation *observation,

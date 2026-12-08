@@ -94,7 +94,8 @@ typedef enum {
 typedef enum {
     RW_CALLBACK_DECISION_ACCEPTED,
     RW_CALLBACK_DECISION_REJECTED,
-    RW_CALLBACK_DECISION_IGNORED
+    RW_CALLBACK_DECISION_IGNORED,
+    RW_CALLBACK_DECISION_PROVISIONAL
 } RwCallbackDecision;
 typedef struct {
     uint32_t sequence;
@@ -107,6 +108,7 @@ typedef struct {
     RwStatus apply_status;
     RwCallbackPhase phase;
     RwCallbackDecision decision;
+    uint32_t attempt_id;
 } RwCallbackTraceRecord;
 typedef struct {
     RwCallbackTraceRecord records[RW_CALLBACK_TRACE_CAPACITY];
@@ -121,6 +123,20 @@ typedef struct {
     uint8_t malformed_packets;
     uint8_t transport_errors;
 } RwPostDisconnectObservation;
+/* Zero-initialize before Begin. The first-post-ACK age is kept separately so
+ * pre-ACK provisional events do not produce a misleading elapsed duration. */
+typedef struct {
+    uint8_t open;
+    uint8_t acked;
+    uint8_t connected;
+    uint32_t provisional_disconnects;
+    uint32_t stale_events;
+    uint32_t attempt_id;
+    uint32_t start_tick;
+    uint32_t timeout_ms;
+    uint8_t has_disconnect_after_ack;
+    uint32_t first_disconnect_after_ack_ms;
+} RwJoinAttempt;
 typedef struct {
     uint8_t ssid[RW_CMD_JOIN_MAX_SSID_LENGTH];
     uint8_t ssid_length;
@@ -273,9 +289,29 @@ RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
                                 RwStatus apply_status,
                                 RwCallbackDecision decision,
                                 const RwCallbackTraceRecord **record);
+RwStatus Rw_CallbackTraceAppendForAttempt(
+                                RwCallbackTrace *trace,
+                                const RwCallback *callback,
+                                RwCallbackPhase phase,
+                                RwWifiState state_before,
+                                RwWifiState state_after,
+                                RwStatus apply_status,
+                                RwCallbackDecision decision,
+                                uint32_t attempt_id,
+                                const RwCallbackTraceRecord **record);
 RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
                                 const RwCallbackTraceRecord *record);
 RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state);
+RwStatus Rw_JoinAttemptBegin(RwJoinAttempt *attempt, uint32_t attempt_id,
+                             uint32_t timeout_ms);
+RwStatus Rw_JoinAttemptAck(RwJoinAttempt *attempt, RwWifiState *state,
+                           RwStatus ack_status, uint32_t now_tick);
+uint8_t Rw_JoinAttemptExpired(const RwJoinAttempt *attempt,
+                              uint32_t now_tick);
+RwStatus Rw_JoinAttemptApply(RwJoinAttempt *attempt, RwWifiState *state,
+                             const RwCallback *callback, uint32_t now_tick,
+                             RwCallbackDecision *decision);
+void Rw_JoinAttemptClose(RwJoinAttempt *attempt);
 void Rw_PostDisconnectObservationBegin(RwPostDisconnectObservation *observation,
                                       uint32_t start_tick);
 uint8_t Rw_PostDisconnectObservationActive(

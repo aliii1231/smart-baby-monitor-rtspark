@@ -910,3 +910,36 @@ ML work, Step 2B or fold-5 evaluation is authorized.
   No warnings were emitted by these runs. `git diff --check` passed. PlatformIO
   was invoked as `py -m platformio` because `pio` was not on this shell's PATH;
   the existing cached CLI was used, with no package installation or upload.
+
+## Phase 5 follow-up: bounded JOIN callback attempt tracking (software-only)
+- Implemented a HAL-free `RwJoinAttempt` tracker. JOIN enters `ASSOCIATING` and
+  opens the attempt before command submission, so callbacks processed before the
+  ACK are handled by the same rules. A successful ACK starts the original
+  wrap-safe 15,000 ms deadline once; callbacks do not extend it. A failed ACK
+  forces `FAULT` and closes the attempt.
+- Before any successful CONNECT, DISCONNECT is recorded as `PROVISIONAL`,
+  increments its counter, and leaves the state `ASSOCIATING`. CONNECT with
+  result 0 establishes `CONNECTED`; nonzero CONNECT and CONNECT_FAIL fail the
+  attempt. DISCONNECT after CONNECT is a real link loss. Callbacks without an
+  open attempt, after the deadline, duplicates, and unsupported events are
+  counted as stale and do not fail command packet processing. The existing
+  bounded pre-submit drain ignores pending callbacks. No second JOIN or
+  reconnect path was added.
+- Callback traces now include attempt ID and the provisional decision. Timeout
+  output includes the provisional count and elapsed time of the first
+  post-ACK provisional DISCONNECT when available. Post-DISCONNECT observation
+  runs only after a real link loss following CONNECT. The prior test that
+  expected `ASSOCIATING + DISCONNECT -> DISCONNECTED` was deliberately changed
+  to assert a provisional DISCONNECT and remain `ASSOCIATING`.
+- Native tests: **115/115 passed**, including the new attempt-state, ordering,
+  duplicate/stale, one-shot-claim, timeout and tick-wrap cases.
+- All five firmware builds passed: `rt_spark_wifi_poc` 37,880 B RAM / 23,688 B
+  flash; `rt_spark_wifi_poc_slow` 37,880 B / 23,688 B;
+  `rt_spark_wifi_scan` 37,880 B / 24,880 B;
+  `rt_spark_wifi_join` 38,180 B / 29,960 B; `rt_spark` 36,508 B / 32,468 B.
+  The three PoC/slow/scan builds report the existing unused `join_attempted`
+  variable warning; JOIN and release builds report no project warnings.
+- These changes are software-tested only. They do not establish that the RW007
+  firmware is defective or that the new callback behavior works on hardware.
+  No board upload occurred. AP3216C remains unresolved; DHCP/TCP/TLS remain
+  unimplemented and unverified.
