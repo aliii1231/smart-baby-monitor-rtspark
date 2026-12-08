@@ -39,12 +39,23 @@ typedef struct {
 typedef struct { RtWlanInfoAbi info; char passwd[32]; } Rw007ApInfoAbi;
 _Static_assert(sizeof(RtWlanModeAbi) == 1U,
                "RT-Thread station enum ABI changed: review SET_MODE encoding");
-_Static_assert(sizeof(RtWlanSecurityAbi) == 4U && sizeof(RtWlanBandAbi) == 4U,
+_Static_assert(_Alignof(RtWlanModeAbi) == 1U,
+               "RT-Thread station enum alignment changed");
+_Static_assert(sizeof(RtWlanSecurityAbi) == 4U &&
+               _Alignof(RtWlanSecurityAbi) == 4U &&
+               sizeof(RtWlanBandAbi) == 4U &&
+               _Alignof(RtWlanBandAbi) == 4U,
                "RT-Thread info enum ABI changed: review JOIN encoding");
+_Static_assert(RT_ABI_BAND_5GHZ == RW_WIFI_BAND_5_GHZ &&
+               RT_ABI_BAND_2_4GHZ == RW_WIFI_BAND_2_4_GHZ &&
+               RT_ABI_BAND_UNKNOWN == RW_WIFI_BAND_UNKNOWN,
+               "RT-Thread WLAN band values changed: review scan/JOIN handling");
 _Static_assert(sizeof(RtWlanSsidAbi) == 34U &&
+               _Alignof(RtWlanSsidAbi) == 1U &&
                offsetof(RtWlanSsidAbi, val) == 1U,
                "RT-Thread SSID layout changed: review JOIN encoding");
 _Static_assert(sizeof(RtWlanInfoAbi) == RW_CMD_JOIN_INFO_SIZE &&
+               _Alignof(RtWlanInfoAbi) == 4U &&
                offsetof(RtWlanInfoAbi, security) == 0U &&
                offsetof(RtWlanInfoAbi, band) == 4U &&
                offsetof(RtWlanInfoAbi, datarate) == 8U &&
@@ -54,7 +65,9 @@ _Static_assert(sizeof(RtWlanInfoAbi) == RW_CMD_JOIN_INFO_SIZE &&
                offsetof(RtWlanInfoAbi, bssid) == 50U &&
                offsetof(RtWlanInfoAbi, hidden) == 56U,
                "RT-Thread rt_wlan_info ABI changed: review JOIN encoding");
+/* hidden ends at byte 57; the ABI's 4-byte alignment pads bytes 57..59. */
 _Static_assert(sizeof(Rw007ApInfoAbi) == RW_CMD_JOIN_VALUE_SIZE &&
+               _Alignof(Rw007ApInfoAbi) == 4U &&
                offsetof(Rw007ApInfoAbi, passwd) == RW_CMD_JOIN_INFO_SIZE,
                "RT-Thread rw007_ap_info_value ABI changed: review JOIN encoding");
 #endif
@@ -176,6 +189,19 @@ static RwStatus encode_parameter_command(uint8_t *out, size_t capacity,
     return RW_OK;
 }
 
+static uint8_t bssid_is_valid(const uint8_t bssid[6])
+{
+    uint8_t any = 0U;
+    uint8_t all_ff = 1U;
+    if (bssid == NULL) return 0U;
+    for (size_t i = 0U; i < 6U; ++i) {
+        any |= bssid[i];
+        all_ff &= (uint8_t)(bssid[i] == 0xFFU);
+    }
+    return (uint8_t)(any != 0U && all_ff == 0U &&
+                     (bssid[0] & 0x01U) == 0U);
+}
+
 RwStatus Rw_EncodeSetStationMode(uint8_t *out, size_t capacity,
                                  size_t *packet_length)
 {
@@ -195,14 +221,15 @@ RwStatus Rw_EncodeScan(uint8_t *out, size_t capacity, size_t *packet_length)
 
 RwStatus Rw_EncodeJoin(uint8_t *out, size_t capacity,
                        const uint8_t *ssid, size_t ssid_length,
+                       const uint8_t bssid[6],
                        uint32_t security, uint8_t channel,
                        const uint8_t *password, size_t password_length,
                        size_t *packet_length)
 {
     uint8_t value[RW_CMD_JOIN_VALUE_SIZE] = {0};
-    if (ssid == NULL || ssid_length == 0U ||
+    if (ssid == NULL || !bssid_is_valid(bssid) || ssid_length == 0U ||
         ssid_length > RW_CMD_JOIN_MAX_SSID_LENGTH ||
-        (channel != 0U && channel > 14U) ||
+        channel < 1U || channel > 14U ||
         (security != RW_WIFI_SECURITY_OPEN &&
          security != RW_WIFI_SECURITY_WPA2_AES_PSK))
         return RW_BAD_PACKET;
@@ -221,20 +248,26 @@ RwStatus Rw_EncodeJoin(uint8_t *out, size_t capacity,
     }
 
     put32(value, security);                         /* info.security @ 0 */
+    /* The pinned upstream wlan_join() sets the request band to 2.4 GHz,
+     * independent of the scanned record's band member. */
     put32(value + 4U, RW_WIFI_BAND_2_4_GHZ);       /* info.band @ 4 */
     put32(value + 8U, 0U);                         /* info.datarate @ 8 */
     put16(value + 12U, channel);                   /* info.channel @ 12 */
     put16(value + 14U, 0U);                        /* info.rssi @ 14 */
     value[16] = (uint8_t)ssid_length;               /* info.ssid.len */
     memcpy(value + 17U, ssid, ssid_length);         /* val[33] @ 17 */
-    /* Zero initialization supplies SSID terminator, BSSID, hidden and padding. */
+    /* Zero initialization supplies SSID terminator, hidden and padding. */
+    memcpy(value + 50U, bssid, 6U);                 /* info.bssid @ 50 */
     if (password_length != 0U)
         memcpy(value + RW_CMD_JOIN_INFO_SIZE, password, password_length);
     /* passwd[32] is NUL-terminated by the pinned driver. The maximum supported
      * password is therefore 31 bytes; byte 31 remains an explicit terminator. */
     value[RW_CMD_JOIN_INFO_SIZE + password_length] = 0U;
-    return encode_parameter_command(out, capacity, RW_CMD_JOIN, value,
-                                    sizeof(value), packet_length);
+    RwStatus result = encode_parameter_command(out, capacity, RW_CMD_JOIN,
+                                                value, sizeof(value),
+                                                packet_length);
+    Rw_SecureClear(value, sizeof(value));
+    return result;
 }
 
 RwStatus Rw_ParseCallbackEx(const uint8_t *p, size_t n, RwCallback *callback,
@@ -264,7 +297,7 @@ RwStatus Rw_ParseCallbackEx(const uint8_t *p, size_t n, RwCallback *callback,
         if (diag != NULL) diag->reason = RW_DIAG_OUTER_LENGTH;
         return RW_BAD_LENGTH;
     }
-    if (type != 6U) { /* DATA_TYPE_CB; caller may handle DATA_TYPE_RESP. */
+    if (type != RW_DATA_TYPE_CALLBACK) {
         if (diag != NULL) diag->reason = RW_DIAG_UNSUPPORTED_TYPE;
         return RW_UNEXPECTED;
     }
@@ -294,12 +327,24 @@ RwStatus Rw_ParseCallbackEx(const uint8_t *p, size_t n, RwCallback *callback,
     callback->remote_result = result;
     switch (event) {
     case RW_WLAN_EVENT_CONNECT:
+        if (value_length != 0U) {
+            if (diag != NULL) diag->reason = RW_DIAG_CALLBACK_VALUE_LENGTH;
+            return RW_BAD_LENGTH;
+        }
         callback->kind = RW_CALLBACK_CONNECTED;
         break;
     case RW_WLAN_EVENT_CONNECT_FAIL:
+        if (value_length != 0U) {
+            if (diag != NULL) diag->reason = RW_DIAG_CALLBACK_VALUE_LENGTH;
+            return RW_BAD_LENGTH;
+        }
         callback->kind = RW_CALLBACK_CONNECT_FAILED;
         break;
     case RW_WLAN_EVENT_DISCONNECT:
+        if (value_length != 0U) {
+            if (diag != NULL) diag->reason = RW_DIAG_CALLBACK_VALUE_LENGTH;
+            return RW_BAD_LENGTH;
+        }
         callback->kind = RW_CALLBACK_DISCONNECTED;
         break;
     case RW_WLAN_EVENT_SCAN_REPORT: {
@@ -315,6 +360,7 @@ RwStatus Rw_ParseCallbackEx(const uint8_t *p, size_t n, RwCallback *callback,
         callback->kind = RW_CALLBACK_SCAN_AP;
         callback->security = get32(info);
         callback->band = get32(info + 4U);
+        callback->datarate = get32(info + 8U);
         callback->channel = (int16_t)get16(info + 12U);
         callback->rssi = (int16_t)get16(info + 14U);
         callback->ssid_length = info[16];
@@ -323,6 +369,9 @@ RwStatus Rw_ParseCallbackEx(const uint8_t *p, size_t n, RwCallback *callback,
             memset(callback, 0, sizeof(*callback));
             return RW_BAD_PACKET;
         }
+        if (callback->ssid_length != 0U)
+            memcpy(callback->ssid, info + 17U, callback->ssid_length);
+        memcpy(callback->bssid, info + 50U, sizeof(callback->bssid));
         if (diag != NULL) {
             diag->scan_extra_length = value_length - RW_CMD_JOIN_INFO_SIZE;
             diag->parsed_fields |= RW_PACKET_FIELD_SCAN_EXTRA;
@@ -350,9 +399,21 @@ RwStatus Rw_WifiApplyCallback(RwWifiState *state, const RwCallback *callback)
 {
     if (state == NULL || callback == NULL) return RW_BAD_LENGTH;
     switch (callback->kind) {
-    case RW_CALLBACK_CONNECTED: *state = RW_WIFI_STATE_CONNECTED; return RW_OK;
-    case RW_CALLBACK_CONNECT_FAILED: *state = RW_WIFI_STATE_FAULT; return RW_OK;
-    case RW_CALLBACK_DISCONNECTED: *state = RW_WIFI_STATE_DISCONNECTED; return RW_OK;
+    case RW_CALLBACK_CONNECTED:
+        if (*state != RW_WIFI_STATE_ASSOCIATING ||
+            callback->remote_result != 0U) return RW_UNEXPECTED;
+        *state = RW_WIFI_STATE_CONNECTED;
+        return RW_OK;
+    case RW_CALLBACK_CONNECT_FAILED:
+        if (*state != RW_WIFI_STATE_ASSOCIATING) return RW_UNEXPECTED;
+        *state = RW_WIFI_STATE_FAULT;
+        return RW_OK;
+    case RW_CALLBACK_DISCONNECTED:
+        if (*state == RW_WIFI_STATE_DISCONNECTED) return RW_OK;
+        if (*state != RW_WIFI_STATE_CONNECTED &&
+            *state != RW_WIFI_STATE_ASSOCIATING) return RW_UNEXPECTED;
+        *state = RW_WIFI_STATE_DISCONNECTED;
+        return RW_OK;
     case RW_CALLBACK_SCAN_AP:
     case RW_CALLBACK_SCAN_DONE: return RW_OK;
     case RW_CALLBACK_UNKNOWN: return RW_UNEXPECTED;
@@ -378,7 +439,7 @@ void Rw_WifiAssociationTimeout(RwWifiState *state)
 const char *Rw_WifiStateName(RwWifiState state)
 {
     static const char *const names[] = {
-        "IDENTIFIED", "STATION", "ASSOCIATING", "CONNECTED",
+        "IDENTIFIED", "STATION", "ASSOCIATING", "ASSOCIATED",
         "DISCONNECTED", "FAULT"
     };
     return (unsigned)state < sizeof(names)/sizeof(names[0])
@@ -395,6 +456,147 @@ const char *Rw_CallbackName(RwCallbackKind kind)
         ? names[kind] : "invalid";
 }
 
+static const char *callback_phase_name(RwCallbackPhase phase)
+{
+    static const char *const names[] = {
+        "OTHER", "JOIN_SUBMIT", "JOIN_WAIT", "LINK_SERVICE",
+        "POST_DISCONNECT"
+    };
+    return (unsigned)phase < sizeof(names)/sizeof(names[0])
+        ? names[phase] : "UNKNOWN";
+}
+
+static const char *callback_decision_name(RwCallbackDecision decision)
+{
+    static const char *const names[] = { "ACCEPTED", "REJECTED", "IGNORED" };
+    return (unsigned)decision < sizeof(names)/sizeof(names[0])
+        ? names[decision] : "UNKNOWN";
+}
+
+RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
+                                const RwCallback *callback,
+                                RwCallbackPhase phase,
+                                RwWifiState state_before,
+                                RwWifiState state_after,
+                                RwStatus apply_status,
+                                RwCallbackDecision decision,
+                                const RwCallbackTraceRecord **record)
+{
+    if (record != NULL) *record = NULL;
+    if (trace == NULL || callback == NULL) return RW_BAD_LENGTH;
+    ++trace->next_sequence;
+    if (trace->count >= RW_CALLBACK_TRACE_CAPACITY) {
+        ++trace->overflow;
+        return RW_RX_TOO_SMALL;
+    }
+
+    RwCallbackTraceRecord *slot = &trace->records[trace->count++];
+    slot->sequence = trace->next_sequence;
+    slot->event_id = callback->event_id;
+    slot->remote_result = callback->remote_result;
+    slot->value_length = callback->value_length;
+    slot->kind = callback->kind;
+    slot->state_before = state_before;
+    slot->state_after = state_after;
+    slot->apply_status = apply_status;
+    slot->phase = phase;
+    slot->decision = decision;
+    if (record != NULL) *record = slot;
+    return RW_OK;
+}
+
+RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
+                                const RwCallbackTraceRecord *record)
+{
+    if (out == NULL || capacity == 0U || record == NULL) return RW_BAD_LENGTH;
+    int written = snprintf(out, capacity,
+        "RW007 cb seq=%lu phase=%s event=%lu kind=%s rr=%lu vl=%lu decision=%s parse=OK status=%s state=%s>%s",
+        (unsigned long)record->sequence,
+        callback_phase_name(record->phase),
+        (unsigned long)record->event_id, Rw_CallbackName(record->kind),
+        (unsigned long)record->remote_result,
+        (unsigned long)record->value_length,
+        callback_decision_name(record->decision),
+        Rw_StatusName(record->apply_status),
+        Rw_WifiStateName(record->state_before),
+        Rw_WifiStateName(record->state_after));
+    if (written < 0 || (size_t)written >= capacity) {
+        out[0] = '\0';
+        return RW_BAD_LENGTH;
+    }
+    return RW_OK;
+}
+
+RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state)
+{
+    if (attempted == NULL) return RW_BAD_LENGTH;
+    if (*attempted != 0U || state != RW_WIFI_STATE_STATION)
+        return RW_UNEXPECTED;
+    *attempted = 1U;
+    return RW_OK;
+}
+
+void Rw_PostDisconnectObservationBegin(RwPostDisconnectObservation *observation,
+                                      uint32_t start_tick)
+{
+    if (observation == NULL) return;
+    memset(observation, 0, sizeof(*observation));
+    observation->start_tick = start_tick;
+}
+
+uint8_t Rw_PostDisconnectObservationActive(
+    const RwPostDisconnectObservation *observation, uint32_t now_tick)
+{
+    if (observation == NULL ||
+        observation->exchanges >= RW007_POST_DISCONNECT_MAX_EXCHANGES)
+        return 0U;
+    return (uint32_t)(now_tick - observation->start_tick) <
+           RW007_POST_DISCONNECT_WINDOW_MS ? 1U : 0U;
+}
+
+uint8_t Rw_PostDisconnectObservationRecordExchange(
+    RwPostDisconnectObservation *observation)
+{
+    if (observation == NULL ||
+        observation->exchanges >= RW007_POST_DISCONNECT_MAX_EXCHANGES)
+        return 0U;
+    ++observation->exchanges;
+    return 1U;
+}
+
+static void post_disconnect_increment(uint8_t *value)
+{
+    if (value != NULL && *value != UINT8_MAX) ++*value;
+}
+
+void Rw_PostDisconnectObservationRecordCallback(
+    RwPostDisconnectObservation *observation)
+{
+    if (observation != NULL)
+        post_disconnect_increment(&observation->callbacks);
+}
+
+void Rw_PostDisconnectObservationRecordMalformed(
+    RwPostDisconnectObservation *observation)
+{
+    if (observation != NULL)
+        post_disconnect_increment(&observation->malformed_packets);
+}
+
+void Rw_PostDisconnectObservationRecordTransportError(
+    RwPostDisconnectObservation *observation)
+{
+    if (observation != NULL)
+        post_disconnect_increment(&observation->transport_errors);
+}
+
+const char *Rw_PostDisconnectObservationStatus(
+    const RwPostDisconnectObservation *observation)
+{
+    return observation != NULL && observation->callbacks != 0U
+        ? "CALLBACKS_OBSERVED" : "NO_ADDITIONAL_CALLBACKS";
+}
+
 void Rw_ScanSummaryReset(RwScanSummary *summary)
 {
     if (summary != NULL) memset(summary, 0, sizeof(*summary));
@@ -405,8 +607,21 @@ RwStatus Rw_ScanSummaryRecord(RwScanSummary *summary,
 {
     if (summary == NULL || callback == NULL) return RW_BAD_LENGTH;
     if (callback->kind == RW_CALLBACK_SCAN_AP) {
-        if (summary->ap_count < RW_WIFI_SCAN_MAX_APS) ++summary->ap_count;
-        else summary->overflow = 1U;
+        if (summary->ap_count < RW_WIFI_SCAN_MAX_APS) {
+            RwAccessPoint *ap = &summary->aps[summary->ap_count++];
+            memset(ap, 0, sizeof(*ap));
+            ap->ssid_length = callback->ssid_length;
+            if (ap->ssid_length != 0U)
+                memcpy(ap->ssid, callback->ssid, ap->ssid_length);
+            memcpy(ap->bssid, callback->bssid, sizeof(ap->bssid));
+            ap->security = callback->security;
+            ap->band = callback->band;
+            ap->datarate = callback->datarate;
+            ap->channel = callback->channel;
+            ap->rssi = callback->rssi;
+        } else {
+            summary->overflow = 1U;
+        }
         return RW_OK;
     }
     if (callback->kind == RW_CALLBACK_SCAN_DONE) {
@@ -414,6 +629,117 @@ RwStatus Rw_ScanSummaryRecord(RwScanSummary *summary,
         return RW_OK;
     }
     return RW_UNEXPECTED;
+}
+
+RwApSelectionStatus Rw_SelectAccessPoint(const RwScanSummary *summary,
+                                         const uint8_t *ssid,
+                                         size_t ssid_length,
+                                         RwAccessPoint *selected)
+{
+    if (summary == NULL || ssid == NULL || selected == NULL ||
+        ssid_length == 0U || ssid_length > RW_CMD_JOIN_MAX_SSID_LENGTH)
+        return RW_AP_SELECT_INVALID_ARGUMENT;
+    if (summary->complete == 0U || summary->overflow != 0U)
+        return RW_AP_SELECT_SCAN_INCOMPLETE;
+
+    const RwAccessPoint *match = NULL;
+    size_t matches = 0U;
+    size_t count = summary->ap_count;
+    if (count > RW_WIFI_SCAN_MAX_APS) return RW_AP_SELECT_SCAN_INCOMPLETE;
+    for (size_t i = 0U; i < count; ++i) {
+        const RwAccessPoint *ap = &summary->aps[i];
+        if (ap->ssid_length == ssid_length &&
+            memcmp(ap->ssid, ssid, ssid_length) == 0) {
+            match = ap;
+            ++matches;
+        }
+    }
+    if (matches == 0U) return RW_AP_SELECT_NOT_FOUND;
+    if (matches != 1U) return RW_AP_SELECT_AMBIGUOUS;
+    if (match->security != RW_WIFI_SECURITY_WPA2_AES_PSK)
+        return RW_AP_SELECT_UNSUPPORTED_SECURITY;
+    if (match->channel < 1 || match->channel > 14)
+        return RW_AP_SELECT_INVALID_CHANNEL;
+
+    if (!bssid_is_valid(match->bssid))
+        return RW_AP_SELECT_INVALID_BSSID;
+    *selected = *match;
+    return RW_AP_SELECT_OK;
+}
+
+const char *Rw_ApSelectionStatusName(RwApSelectionStatus status)
+{
+    static const char *const names[] = {
+        "OK", "INVALID_ARGUMENT", "SCAN_INCOMPLETE", "NOT_FOUND",
+        "AMBIGUOUS", "UNSUPPORTED_SECURITY", "UNSUPPORTED_BAND",
+        "INVALID_CHANNEL", "INVALID_BSSID"
+    };
+    return (unsigned)status < sizeof(names) / sizeof(names[0])
+        ? names[status] : "UNKNOWN";
+}
+
+RwStatus Rw_FormatApSelectionDiagnostic(char *out, size_t capacity,
+                                        RwApSelectionStatus reason,
+                                        uint8_t match_count,
+                                        const RwAccessPoint *candidate)
+{
+    if (out == NULL || capacity == 0U) return RW_BAD_LENGTH;
+    int count;
+    if (candidate == NULL) {
+        count = snprintf(out, capacity,
+                         "RW007 JOIN AP selection=%s matches=%u band=NA channel=NA security=NA",
+                         Rw_ApSelectionStatusName(reason),
+                         (unsigned)match_count);
+    } else {
+        count = snprintf(out, capacity,
+                         "RW007 JOIN AP sel=%s n=%u sec=0x%08lX band=%lu/0x%08lX le=%02X:%02X:%02X:%02X rate=%lu ch=%d/0x%04X rssi=%d",
+                         Rw_ApSelectionStatusName(reason),
+                         (unsigned)match_count,
+                         (unsigned long)candidate->security,
+                         (unsigned long)candidate->band,
+                         (unsigned long)candidate->band,
+                         (unsigned)(candidate->band & 0xFFU),
+                         (unsigned)((candidate->band >> 8) & 0xFFU),
+                         (unsigned)((candidate->band >> 16) & 0xFFU),
+                         (unsigned)((candidate->band >> 24) & 0xFFU),
+                         (unsigned long)candidate->datarate,
+                         (int)candidate->channel,
+                         (unsigned)(uint16_t)candidate->channel,
+                         (int)candidate->rssi);
+    }
+    return count >= 0 && (size_t)count < capacity ? RW_OK : RW_BAD_LENGTH;
+}
+
+RwStatus Rw_ParseStationEthernet(const uint8_t *packet, size_t length,
+                                 size_t *frame_length)
+{
+    if (frame_length != NULL) *frame_length = 0U;
+    if (packet == NULL || frame_length == NULL || length < 8U ||
+        length > RW_PACKET_SIZE) return RW_BAD_LENGTH;
+    uint32_t data_length = get32(packet);
+    uint32_t data_type = get32(packet + 4U);
+    if (data_length > RW_STA_ETH_MAX_FRAME_SIZE ||
+        (size_t)data_length != length - 8U) return RW_BAD_LENGTH;
+    if (data_type != RW_DATA_TYPE_STA_ETH) return RW_UNEXPECTED;
+    if (data_length == 0U) return RW_BAD_PACKET;
+    *frame_length = (size_t)data_length;
+    return RW_OK;
+}
+
+void Rw_SecureClear(void *buffer, size_t length)
+{
+    volatile uint8_t *p = (volatile uint8_t *)buffer;
+    if (p == NULL) return;
+    while (length-- != 0U) *p++ = 0U;
+}
+
+RwStatus Rw_FormatJoinStatus(char *out, size_t capacity, RwWifiState state,
+                             RwStatus status)
+{
+    if (out == NULL || capacity == 0U) return RW_BAD_LENGTH;
+    int count = snprintf(out, capacity, "RW007 JOIN state=%s status=%s",
+                         Rw_WifiStateName(state), Rw_StatusName(status));
+    return count >= 0 && (size_t)count < capacity ? RW_OK : RW_BAD_LENGTH;
 }
 
 uint8_t Rw_ScanDrainBudget(uint8_t advertised_pending)

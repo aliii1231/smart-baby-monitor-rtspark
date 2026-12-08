@@ -17,16 +17,28 @@
 #define RW_CMD_JOIN_MAX_SSID_LENGTH 32U
 #define RW_CMD_JOIN_VALUE_SIZE (RW_CMD_JOIN_INFO_SIZE + RW_CMD_JOIN_PASSWORD_CAPACITY)
 #define RW_WIFI_SCAN_MAX_APS 16U
+#define RW_STA_ETH_MAX_FRAME_SIZE (RW_PACKET_SIZE - 8U)
+#define RW_CALLBACK_TRACE_CAPACITY 8U
+#define RW007_POST_DISCONNECT_WINDOW_MS 5000U
+#define RW007_POST_DISCONNECT_MAX_EXCHANGES 32U
 
 /* Values and offsets from RT-Thread v4.0.3 wlan_dev.h and the pinned RW007
  * driver. Security uses RT-Thread's bitfield values, not the separate Rust
  * crate's simplified enum discriminants. */
 #define RW_WIFI_SECURITY_OPEN 0x00000000UL
 #define RW_WIFI_SECURITY_WPA2_AES_PSK 0x00400004UL
+#define RW_WIFI_BAND_5_GHZ 0UL
 #define RW_WIFI_BAND_2_4_GHZ 1UL
+#define RW_WIFI_BAND_UNKNOWN 0x7FFFFFFFUL
 #define RW007_SCAN_DRAIN_MAX_PER_BURST 16U
 
 enum {
+    RW_DATA_TYPE_STA_ETH = 1U,
+    RW_DATA_TYPE_AP_ETH = 2U,
+    RW_DATA_TYPE_PROMISC_ETH = 3U,
+    RW_DATA_TYPE_COMMAND = 4U,
+    RW_DATA_TYPE_RESPONSE = 5U,
+    RW_DATA_TYPE_CALLBACK = 6U,
     RW_WLAN_EVENT_CONNECT = 1U,
     RW_WLAN_EVENT_CONNECT_FAIL = 2U,
     RW_WLAN_EVENT_DISCONNECT = 3U,
@@ -59,16 +71,77 @@ typedef enum {
     RW_CALLBACK_SCAN_DONE
 } RwCallbackKind;
 typedef struct {
+    uint8_t ssid[RW_CMD_JOIN_MAX_SSID_LENGTH];
+    uint8_t bssid[6];
     RwCallbackKind kind;
     uint32_t event_id;
     uint32_t remote_result;
     uint32_t value_length;
     uint32_t security;
     uint32_t band;
+    uint32_t datarate;
     int16_t channel;
     int16_t rssi;
     uint8_t ssid_length;
 } RwCallback;
+typedef enum {
+    RW_CALLBACK_PHASE_OTHER,
+    RW_CALLBACK_PHASE_JOIN_SUBMISSION,
+    RW_CALLBACK_PHASE_ASSOCIATION_WAIT,
+    RW_CALLBACK_PHASE_ASSOCIATED_SERVICE,
+    RW_CALLBACK_PHASE_POST_DISCONNECT
+} RwCallbackPhase;
+typedef enum {
+    RW_CALLBACK_DECISION_ACCEPTED,
+    RW_CALLBACK_DECISION_REJECTED,
+    RW_CALLBACK_DECISION_IGNORED
+} RwCallbackDecision;
+typedef struct {
+    uint32_t sequence;
+    uint32_t event_id;
+    uint32_t remote_result;
+    uint32_t value_length;
+    RwCallbackKind kind;
+    RwWifiState state_before;
+    RwWifiState state_after;
+    RwStatus apply_status;
+    RwCallbackPhase phase;
+    RwCallbackDecision decision;
+} RwCallbackTraceRecord;
+typedef struct {
+    RwCallbackTraceRecord records[RW_CALLBACK_TRACE_CAPACITY];
+    uint8_t count;
+    uint32_t next_sequence;
+    uint32_t overflow;
+} RwCallbackTrace;
+typedef struct {
+    uint32_t start_tick;
+    uint8_t exchanges;
+    uint8_t callbacks;
+    uint8_t malformed_packets;
+    uint8_t transport_errors;
+} RwPostDisconnectObservation;
+typedef struct {
+    uint8_t ssid[RW_CMD_JOIN_MAX_SSID_LENGTH];
+    uint8_t ssid_length;
+    uint8_t bssid[6];
+    uint32_t security;
+    uint32_t band;
+    uint32_t datarate;
+    int16_t channel;
+    int16_t rssi;
+} RwAccessPoint;
+typedef enum {
+    RW_AP_SELECT_OK = 0,
+    RW_AP_SELECT_INVALID_ARGUMENT,
+    RW_AP_SELECT_SCAN_INCOMPLETE,
+    RW_AP_SELECT_NOT_FOUND,
+    RW_AP_SELECT_AMBIGUOUS,
+    RW_AP_SELECT_UNSUPPORTED_SECURITY,
+    RW_AP_SELECT_UNSUPPORTED_BAND,
+    RW_AP_SELECT_INVALID_CHANNEL,
+    RW_AP_SELECT_INVALID_BSSID
+} RwApSelectionStatus;
 typedef enum {
     RW_DIAG_NONE = 0,
     RW_DIAG_PACKET_BOUNDS = 1,
@@ -82,7 +155,8 @@ typedef enum {
     RW_DIAG_TRANSPORT_SEQUENCE = 9,
     RW_DIAG_TRANSPORT_LENGTH = 10,
     RW_DIAG_PENDING_DRAIN_LIMIT = 11,
-    RW_DIAG_SCAN_TIMEOUT = 12
+    RW_DIAG_SCAN_TIMEOUT = 12,
+    RW_DIAG_CALLBACK_VALUE_LENGTH = 13
 } RwDiagnosticReason;
 enum {
     RW_PACKET_FIELD_DATA_LENGTH = 1U << 0,
@@ -107,6 +181,7 @@ typedef struct {
     uint8_t ap_count;
     uint8_t overflow;
     uint8_t complete;
+    RwAccessPoint aps[RW_WIFI_SCAN_MAX_APS];
 } RwScanSummary;
 typedef struct {
     uint16_t length;
@@ -176,6 +251,7 @@ RwStatus Rw_EncodeSetStationMode(uint8_t *out, size_t capacity,
 RwStatus Rw_EncodeScan(uint8_t *out, size_t capacity, size_t *packet_length);
 RwStatus Rw_EncodeJoin(uint8_t *out, size_t capacity,
                        const uint8_t *ssid, size_t ssid_length,
+                       const uint8_t bssid[6],
                        uint32_t security, uint8_t channel,
                        const uint8_t *password, size_t password_length,
                        size_t *packet_length);
@@ -189,10 +265,49 @@ RwStatus Rw_WifiBeginAssociation(RwWifiState *state);
 void Rw_WifiAssociationTimeout(RwWifiState *state);
 const char *Rw_WifiStateName(RwWifiState state);
 const char *Rw_CallbackName(RwCallbackKind kind);
+RwStatus Rw_CallbackTraceAppend(RwCallbackTrace *trace,
+                                const RwCallback *callback,
+                                RwCallbackPhase phase,
+                                RwWifiState state_before,
+                                RwWifiState state_after,
+                                RwStatus apply_status,
+                                RwCallbackDecision decision,
+                                const RwCallbackTraceRecord **record);
+RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
+                                const RwCallbackTraceRecord *record);
+RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state);
+void Rw_PostDisconnectObservationBegin(RwPostDisconnectObservation *observation,
+                                      uint32_t start_tick);
+uint8_t Rw_PostDisconnectObservationActive(
+    const RwPostDisconnectObservation *observation, uint32_t now_tick);
+uint8_t Rw_PostDisconnectObservationRecordExchange(
+    RwPostDisconnectObservation *observation);
+void Rw_PostDisconnectObservationRecordCallback(
+    RwPostDisconnectObservation *observation);
+void Rw_PostDisconnectObservationRecordMalformed(
+    RwPostDisconnectObservation *observation);
+void Rw_PostDisconnectObservationRecordTransportError(
+    RwPostDisconnectObservation *observation);
+const char *Rw_PostDisconnectObservationStatus(
+    const RwPostDisconnectObservation *observation);
 void Rw_ScanSummaryReset(RwScanSummary *summary);
 RwStatus Rw_ScanSummaryRecord(RwScanSummary *summary,
                               const RwCallback *callback);
+RwApSelectionStatus Rw_SelectAccessPoint(const RwScanSummary *summary,
+                                        const uint8_t *ssid,
+                                        size_t ssid_length,
+                                        RwAccessPoint *selected);
+const char *Rw_ApSelectionStatusName(RwApSelectionStatus status);
+RwStatus Rw_FormatApSelectionDiagnostic(char *out, size_t capacity,
+                                        RwApSelectionStatus reason,
+                                        uint8_t match_count,
+                                        const RwAccessPoint *candidate);
 uint8_t Rw_ScanDrainBudget(uint8_t advertised_pending);
+RwStatus Rw_ParseStationEthernet(const uint8_t *packet, size_t length,
+                                size_t *frame_length);
+void Rw_SecureClear(void *buffer, size_t length);
+RwStatus Rw_FormatJoinStatus(char *out, size_t capacity, RwWifiState state,
+                            RwStatus status);
 RwStatus Rw_Response(const uint8_t *packet, size_t length, uint32_t command,
                      uint8_t *value, size_t capacity, size_t *value_length);
 RwStatus Rw_ResponseEx(const uint8_t *packet, size_t length, uint32_t command,

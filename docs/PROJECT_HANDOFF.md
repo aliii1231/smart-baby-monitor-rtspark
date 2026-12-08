@@ -1,21 +1,132 @@
 # Project handoff
 
-## Current checkpoint: Session 04 read-only scan verified; JOIN next
+## Current checkpoint: five-minute ASSOCIATED state observed; IP/network unverified
 
-- Baseline for this review: branch `feature/wifi-rw007-poc`, commit `dd2f7ec`,
-  tracking `origin/feature/wifi-rw007-poc`. Session 03 identification was
-  pushed and user-verified. The read-only scan milestone recorded below is
-  committed locally on this branch and has not been pushed. No upload was
-  performed for the scan firmware in this task.
+- New user-reported hardware observation: `RW007 state=ASSOCIATED error=OK`
+  remained unchanged through five minutes of continuous serial monitoring.
+  Callback counters were `cb_seq=1`, `cb_trace=1`, `cb_overflow=0`, and
+  `cb_log_drop=0`. The board was running the previously flashed JOIN diagnostic
+  image, not the newer post-DISCONNECT observer build. This confirms that the
+  firmware-reported ASSOCIATED state stayed stable during this observation;
+  it does not verify DHCP/IP configuration, TCP, TLS or backend connectivity.
+- Earlier user-reported runs that ended in DISCONNECTED/REMOTE_ERROR remain in
+  the history; this is a later, distinct observation. The five-minute report
+  does not establish that every association attempt succeeds.
+- Last known flashed configuration: the JOIN diagnostic from
+  `rt_spark_wifi_join`, using SPI2 /128 and the JOIN/callback diagnostic path.
+  No credentials were inspected for this handoff. The current local
+  `.pio/build/rt_spark_wifi_join/firmware.bin` is the newer observer build,
+  29,280 bytes, SHA-256
+  `6cf7ca3bc78125a1dc6eb0b4e3bfaac551023ace6d731d7edf16828b4c4c9010`.
+  No archived copy of the earlier flashed binary was found among repository
+  firmware artifacts, so this checkout cannot preserve or prove the exact
+  binary currently on the board. Do not treat a rebuild as a match.
+- Current Git checkpoint: branch `feature/wifi-rw007-poc`, HEAD `f0b1c8f`.
+  The worktree has existing uncommitted Phase 5 changes (10 modified tracked
+  files and the untracked `include/wifi_credentials.example.h`); nothing is
+  staged. No commit or push was made for this documentation update.
+  Safe checkpoint proposal: leave all changes in place for review; do not stash
+  or reset. Before any later commit, save a local patch of tracked diffs, keep
+  the untracked example separately, then stage only reviewed paths and inspect
+  the staged diff.
+
+- Earlier user-reported hardware JOIN test: scan completed with 6 APs, no overflow or
+  unknown callbacks; one target match (WPA2 security `0x00400004`, channel 6,
+  RSSI -42). JOIN was acknowledged at submit sequence 681 / response sequence
+  682, then a DISCONNECT callback arrived and the state became `DISCONNECTED`.
+  The same result had occurred across multiple resets. Other user reports also
+  showed `ASSOCIATED`; the new five-minute observation above adds a bounded
+  period of stable firmware-reported association. No newer observer image was
+  flashed for that observation.
+- The opt-in `rt_spark_wifi_join` image preserves the /128 identification and
+  scan flow. It skips JOIN unless the ignored local `include/wifi_credentials.h`
+  exists and enables it; the tracked example contains placeholders only. The
+  ignore rule was installed and checked before creating any local test config.
+- JOIN requires one complete scan, a unique exact SSID match, WPA2 AES PSK,
+  channel 1–14 and a valid BSSID. It retains the scanned band for diagnostics
+  but does not reject an AP solely on that field; the explicit serializer sends
+  band=1 as upstream `wlan_join()` does. The 92-byte ABI candidate permits
+  8–31 printable ASCII password bytes. It
+  sends at most once per boot, reports command ACK as `ASSOCIATING`, and reports
+  `ASSOCIATED` only after a valid CONNECT callback with result 0. Timeout is
+  bounded at 15 s; no reconnect loop is present. Ethernet frames are validated
+  and discarded; DHCP/TCP/TLS are out of scope.
+- Earlier hardware report before the band eligibility correction: scan had 7
+  APs, one target match at channel 11/security `0x00400004`, and the unusual
+  band `0xFFBEC9FC`; selection rejected it as `UNSUPPORTED_BAND`, so JOIN was
+  not sent. The subsequent corrected JOIN test is summarized above.
+- The current parser reads security at offset 0, band as little-endian uint32 at
+  offset 4, and channel as little-endian int16 at offset 12 of the 60-byte scan
+  record. RT-Thread v4.0.3 values are 5 GHz=0, 2.4 GHz=1 and UNKNOWN=0x7fffffff.
+-  The ARM compile-time mirror asserts the enums' sizes/alignment and the
+  60-byte `rt_wlan_info` layout: security 0, band 4, datarate 8, channel 12,
+  RSSI 14, SSID 16, BSSID 50, hidden 56, with tail padding bytes 57–59. The
+  pinned scan callback casts and forwards an `rt_wlan_info` prefix without
+  translating fields. The parser validates the complete prefix before reads
+  and copies summary fields instead of retaining receive-buffer pointers. The
+  reported value occupies the expected band field under this ABI; whether the
+  installed firmware uses/populates that ABI field remains unconfirmed.
+- The software correction removes only the scanned-band eligibility check.
+  WPA2, exact unique SSID, channel 1–14, copied BSSID validity and credential
+  limits remain enforced. JOIN independently validates the BSSID and encodes
+  the fixed 2.4 GHz band. JOIN acknowledgement is still only `ASSOCIATING`;
+  the user-reported five-minute observation above records a later stable
+  `ASSOCIATED` state on the previously flashed diagnostic image. Only a
+  validated CONNECT callback may make the state `ASSOCIATED`. Numeric AP and
+  callback diagnostics omit identifiers and record contents.
+- The previous callback log had no sequence or processing phase and used the
+  shared nonblocking logger queue; a callback line could be dropped. Early
+  callbacks are processed in the JOIN command exchange while state is still
+  `STATION`, so a CONNECT/DISCONNECT there is rejected and command processing
+  stops before the ACK. During association wait, CONNECT returns immediately;
+  later queued events are handled by the link service. This behavior is
+  unchanged.
+- The JOIN diagnostic now captures up to eight non-scan state/unknown callback
+  records in a bounded RAM trace. Records include monotonic sequence, phase,
+  event ID/kind, numeric result, validated value length, decision, status and
+  before/after states. A record whose log enqueue fails stays in the trace for
+  later replay. Periodic counters expose callback sequence, trace count,
+  trace overflow and callback log enqueue failures. No serial/BSSID/password
+  data or packet bytes are recorded.
+- Latest verification after adding callback tracing: native suite **96/96
+  passed**. Five builds passed: `rt_spark_wifi_join` 38,104 B RAM / 28,000 B
+  flash; `rt_spark_wifi_poc` and `_slow` 37,880 B RAM / 23,660 B flash each;
+  `rt_spark_wifi_scan` 37,880 B RAM / 24,852 B flash; `rt_spark` 36,508 B RAM /
+  32,468 B flash. The three non-JOIN Wi-Fi builds warn that `join_attempted`
+  is unused; JOIN and release builds had no project-source warnings. Figures
+  are build output, not hardware measurements. `git diff --check` passed.
+- Expected trace line:
+  `RW007 cb seq=1 phase=JOIN_WAIT event=3 kind=disconnected rr=0 vl=0 decision=ACCEPTED parse=OK status=OK state=ASSOCIATING>DISCONNECTED`.
+  The result is metadata only, not a documented disconnect reason.
+- The band eligibility and BSSID-encoder changes remain software changes; the
+  five-minute association observation was on an earlier flashed image and did
+  not test the newer observer build. Do not infer association from command ACK.
+- A bounded post-DISCONNECT observation is now implemented in software only:
+  5,000 ms maximum and 32 SPI exchanges, with existing transport and parser
+  checks. It logs later callbacks in `POST_DISCONNECT`, keeps state from being
+  promoted, and reports `NO_ADDITIONAL_CALLBACKS` if none validate. No command
+  or second JOIN is sent; this change has not been tested on hardware.
+- Latest software verification: 101/101 native tests passed and all five
+  builds passed. RAM/flash: PoC and slow 37,880/23,676 B each; scan
+  37,880/24,868 B; JOIN 38,112/28,864 B; release 36,508/32,468 B. The three
+  non-JOIN images retain the unused `join_attempted` warning. No upload,
+  commit or push was performed.
+
+- Current repository checkpoint: branch `feature/wifi-rw007-poc`, HEAD
+  `f0b1c8f` (`feat(wifi): verify RW007 station scan on hardware`), tracking
+  `origin/feature/wifi-rw007-poc` with no ahead/behind commits. Session 03
+  identification and Session 04 scan are hardware-verified. Session 05 changes
+  are uncommitted; no firmware upload, commit or push was performed for JOIN.
 - ARM GCC 7.2.1 ABI probe measured `rt_wlan_mode_t` as 1 byte,
   `rt_wlan_info` as 60 bytes, and `rw007_ap_info_value` as 92 bytes. The field
   offsets and explicit wire encoding are documented in [RW007 PoC](wifi/rw007-poc.md).
   The probe mirrors the public RT-Thread v4.0.3 declarations; it does not prove
   which compiler, RT-Thread revision or ABI the installed module uses.
 - Added opt-in station-mode request, JOIN serializer, bounded callback parser,
-  and read-only scan path. JOIN is not submitted by the demo. No credentials
-  are stored, logged or included. `rt_spark_wifi_scan` requests station mode
-  and one bounded scan; it does not associate with an access point.
+  and read-only scan path. `rt_spark_wifi_scan` requests station mode and one
+  bounded scan without JOIN; the separate `rt_spark_wifi_join` environment can
+  submit one JOIN only when the ignored local credential file enables it. No
+  real credentials are tracked or logged.
 - User-reported hardware result: INIT, GET_SN (32 bytes), GET_VSR (24 bytes)
   and SET_MODE acknowledgement succeeded; scan callbacks parsed with type 6,
   event 9, value length 124. The recognized info prefix was 60 bytes and the
@@ -271,7 +382,7 @@ validation data before one final fold-5 evaluation. Do not retune using that res
 | Task | Status / required next work |
 |---|---|
 | AP3216C sensor glitch | Open: in a closed dark box about half the samples showed simultaneous ALS +256, proximity +16 and IR +4 counts. Read/latch cause remains unconfirmed. Diagnostic environment `rt_spark_ap3216c_debug` exists; revisit before final testing. |
-| RW007 Wi-Fi proof of concept | INIT, GET_SN, GET_VSR, SET_MODE and read-only scan are user-verified. JOIN/association, DHCP, TCP/TLS and connectivity remain unverified. |
+| RW007 Wi-Fi proof of concept | INIT, GET_SN, GET_VSR, SET_MODE, read-only scan, and one five-minute user-reported stable `ASSOCIATED` firmware state are hardware-observed. DHCP/IP configuration, TCP, TLS and backend connectivity remain unverified. |
 | CNN training and validation | Step 2A completed, reviewed and verified for commit; seed 2026 selected from the fixed three-seed experiment. Further experiments and Step 2B/final evaluation require separate approval. |
 | Independent hardware classifier testing | Pending: requires at least 20 unique unseen cry clips and 20 unique unseen non-cry clips, captured through the board and evaluated with the frozen classifier. Capture verification and phone playback do not establish real-world cry-classifier performance. |
 | Backend | Pending implementation and validation of the service and event path. |
@@ -283,12 +394,15 @@ selection and earlier classifier experiments. Repeated playback, crops or augmen
 copies of a source do not count as additional unique clips. Keep this hardware
 test set separate from ESC-50 fold 5 and do not tune the classifier on it.
 
-Next action: after separate approval, implement and review the opt-in JOIN
-diagnostic plan in [RW007 PoC](wifi/rw007-poc.md). Do not claim association
-until a validated CONNECT callback is seen on the board. Keep DHCP, TCP and TLS
-out of that test. Do not start Step 2B or evaluate fold 5 without separate
-approval; preserve the POR-flag uncertainty and other hardware verification
-items in [PROGRESS.md](PROGRESS.md).
+Next Phase 5 milestone: after review, add a bounded bidirectional RW007/lwIP
+network interface and DHCP client, with separate `ASSOCIATED` and
+`IP_CONFIGURED` states, lease timeout/loss handling that clears the IP state on
+disconnect, and no automatic JOIN loop. Verify address configuration on
+hardware, then run a separate bounded TCP local-server connect/send/receive
+test. The five-minute observation establishes neither DHCP nor TCP. Do not
+start Step 2B or evaluate fold 5 without separate approval;
+preserve the POR-flag uncertainty and other hardware verification items in
+[PROGRESS.md](PROGRESS.md).
 
 Keep secrets, personal paths and private recordings out of tracked documentation.
 Use local settings for dataset access; retain manual, bounded, opt-in audio

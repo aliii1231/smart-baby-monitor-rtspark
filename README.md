@@ -163,3 +163,30 @@ clips are transferred only to the user's PC and are not retained in the repo.
 No upload is performed as part of this implementation. Stage B features and
 WAV capture are not yet tested on hardware. The AHT21 Stage B and I2C2 sensor
 drivers/tasks also remain unverified on hardware.
+
+## RW007 one-shot JOIN diagnostic
+
+RW007 identification and read-only scanning are hardware-verified. JOIN
+acknowledgment was observed on hardware, and a user reported
+`RW007 state=ASSOCIATED error=OK` unchanged during five minutes of serial
+monitoring. Other hardware attempts ended in `DISCONNECTED` / `REMOTE_ERROR`,
+so association reliability is not yet established. The exact binary from the
+five-minute observation is not archived. The current local build is the newer
+post-DISCONNECT observer, which has not been tested on hardware. DHCP, TCP and
+TLS remain unverified.
+
+To configure the dedicated image, copy
+`include/wifi_credentials.example.h` to the ignored
+`include/wifi_credentials.h`, set the local SSID and password, and change
+`RW007_JOIN_ENABLE` to `1`. The supported test network is 2.4 GHz WPA2-PSK;
+passwords must be 8–31 printable ASCII bytes. The credentials file is ignored
+by Git, but the firmware binary contains the password, so use suitable test
+credentials and keep the generated image private.
+
+Build with `pio run -e rt_spark_wifi_join` and monitor USART1 with
+`pio device monitor -e rt_spark_wifi_join`. This image scans, sends at most one
+JOIN per boot, then waits up to 15 seconds for a validated CONNECT callback.
+A JOIN command acknowledgement alone means `ASSOCIATING`, not association.
+The five-minute report above came from an older flashed diagnostic image; it
+does not test the newer observer build or establish IP/network connectivity.
+Do not commit the local credentials file.

@@ -13,6 +13,9 @@ data/
 
 logs/
 
+# Local RW007 JOIN credentials (copy from include/wifi_credentials.example.h).
+/include/wifi_credentials.h
+
 # PC machine-learning environment and Python bytecode.
 .venv-ml/
 .venv-cnn/

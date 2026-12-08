@@ -3,11 +3,157 @@
 ## Current phase
 Session 03 Stage 1 RW007 identification and the Session 04 read-only station
 scan are user-verified on hardware at SPI2 /128 (328125 Hz). The scan completed
-with nine parsed AP callbacks and final `STATION`/`OK`. JOIN has not been
-attempted; association, DHCP, TCP, TLS and backend connectivity remain
-unverified. JOIN serialization exists in the opt-in PoC but is not sent by the
-current scan environment.
+with nine parsed AP callbacks and final `STATION`/`OK`. Phase 5 adds an
+opt-in, one-attempt-per-boot JOIN path. In the latest user-reported hardware
+observation, the previously flashed JOIN diagnostic reported
+`RW007 state=ASSOCIATED error=OK` continuously for five minutes; counters were
+`cb_seq=1 cb_trace=1 cb_overflow=0 cb_log_drop=0`. This records stable
+firmware-reported association state in that observation. It does not verify
+DHCP/IP configuration, TCP, TLS or backend connectivity. The newer local
+post-DISCONNECT observer build was not the firmware running on the board.
 Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed.
+Next Phase 5 milestone after review: add a bounded bidirectional RW007/lwIP
+network interface and DHCP client with separate `ASSOCIATED` and
+`IP_CONFIGURED` states, lease timeout/loss handling that clears IP state on
+disconnect, and no automatic JOIN loop. Verify DHCP on hardware before a
+separate bounded TCP local-server connect/send/receive test.
+
+## Phase 5: opt-in RW007 JOIN (five-minute ASSOCIATED state observed; network unverified)
+- New user-reported hardware observation: the board reported
+  `RW007 state=ASSOCIATED error=OK` without a state change during five minutes
+  of continuous serial monitoring. Counters were `cb_seq=1`, `cb_trace=1`,
+  `cb_overflow=0`, and `cb_log_drop=0`. The user confirms the running image was
+  the earlier flashed JOIN diagnostic, not the newer post-DISCONNECT observer.
+  This is evidence that the firmware's ASSOCIATED state remained stable during
+  that run; it does not prove DHCP, TCP, TLS or backend connectivity, nor does
+  it show that a newer image was tested.
+- Earlier user-reported hardware run: scan `aps=6 overflow=0 unknown=0`, one
+  WPA2 target match on channel 6 at RSSI -42; JOIN ACK submit/response
+  sequences 681/682; then DISCONNECT callback and final `DISCONNECTED` /
+  `REMOTE_ERROR`; the same result had repeated across resets. Another earlier
+  run reached `ASSOCIATED`, and the phone hotspot showed one client while
+  powered, zero after unplug. These earlier results remain part of the history;
+  the five-minute observation is a later, distinct run.
+- Callback flow review found early events are synchronously processed in the
+  JOIN exchange while state is still `STATION`; CONNECT/DISCONNECT there is
+  rejected and ends command processing before the ACK. Accepted state callbacks
+  during association waiting return immediately on CONNECT; later pending
+  events are handled by the connected-link service. The shared 12-line log
+  queue is nonblocking, so callback log lines could be dropped; unknown IDs
+  were also rate-limited to the first report.
+- JOIN diagnostics now retain up to 8 non-scan state/unknown callback records
+  in RAM with monotonic sequence, phase, event ID/kind, numeric result, value
+  length, decision, status and before/after state. Unqueued records are retried
+  from that bounded trace. `cb_overflow` and `cb_log_drop` expose trace overflow
+  and shared logger queue pressure. The logger task remains the only UART writer.
+  No credentials, identifiers, or packet contents are recorded.
+- Example trace line:
+  `RW007 cb seq=1 phase=JOIN_SUBMIT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=STATION>STATION`.
+  The numeric callback result remains unclassified; the pinned driver does not
+  define it as a disconnect reason.
+- Callback-tracing baseline before post-DISCONNECT observation: native **96/96 passed**; all five builds
+  passed. PoC and slow: 37,880 B RAM / 23,660 B flash each; scan: 37,880 /
+  24,852 B; JOIN: 38,104 / 28,000 B; release: 36,508 / 32,468 B. The three
+  non-JOIN Wi-Fi builds retain the unused `join_attempted` warning.
+  `git diff --check` passed. No upload, commit or push.
+- Preserved the existing verified SPI2 identification and scan paths. The new
+  `rt_spark_wifi_join` environment extends the /128 scan PoC. With no ignored
+  `include/wifi_credentials.h`, it performs the scan and skips JOIN. The
+  tracked `include/wifi_credentials.example.h` contains placeholders only;
+  `.gitignore` excludes the local credentials header.
+- JOIN selection requires one complete, non-overflowed scan result with an
+  exact unique SSID match, WPA2 AES PSK security, channel 1–14 and a valid
+  unicast BSSID. Scanned band is retained for diagnostics but is not an
+  eligibility gate. The 92-byte encoder explicitly sends band=1, following
+  upstream `wlan_join()`, and accepts 8–31 printable ASCII password bytes.
+  JOIN is attempted at most once per boot.
+- A successful command response means `ASSOCIATING`, not connected. Only a
+  structurally validated CONNECT callback with result 0 and empty value changes
+  the state to `ASSOCIATED`; CONNECT_FAIL, DISCONNECT, malformed callbacks and
+  timeout are handled separately. The association wait is bounded to 15 s;
+  there is no automatic JOIN retry. Valid station Ethernet packets are bounded
+  and counted, then discarded; DHCP, TCP and TLS are not implemented.
+- An earlier hardware run completed a scan with 8 APs, no overflow/unknown
+  callbacks, then reported `UNSUPPORTED_BAND`; JOIN was not sent. The newest
+  hardware run completed with 7 APs, overflow=0, unknown=0, one target match,
+  band=4290693628 (`0xFFBEC9FC`), channel=11, security=`0x00400004`;
+  selection returned `UNSUPPORTED_BAND`, JOIN was not sent, and final state was
+  `FAULT/BAD_PACKET`.
+- Code inspection confirms the 60-byte `rt_wlan_info` ABI offsets and
+  little-endian reads: security 0, band 4 (32-bit), channel 12 (16-bit). The
+  source band values remain 5 GHz=0, 2.4 GHz=1 and UNKNOWN=`0x7fffffff`, but
+  scanned band is diagnostic metadata rather than an eligibility gate. The ARM
+  build asserts enum size/alignment, `rt_wlan_info`
+  size/alignment and every member offset: security 0, band 4, datarate 8,
+  channel 12, RSSI 14, SSID 16, BSSID 50, hidden 56; the struct is 60 bytes
+  with tail padding at 57–59. The pinned RW007 scan callback casts and forwards
+  the `rt_wlan_info` prefix without translating its fields. The reported band
+  is therefore at the expected location under this ABI mirror, but the
+  installed module's ABI/population of that field remains unconfirmed. JOIN
+  explicitly sends band=1 and validates the copied BSSID; exact SSID, WPA2,
+  channel, credential, retry and response checks remain in place. Bounded
+  selection diagnostics report security, decimal/hex scanned band and its
+  little-endian bytes, datarate, channel and RSSI without identifiers or
+  record bytes.
+- The parser checks the callback envelope and full 60-byte prefix before field
+  access. Parsed SSID/BSSID and numeric fields are copied into the bounded scan
+  summary; no pointer into the reused receive buffer is retained. This review
+  found no callback-lifetime or summary-copy corruption path.
+- Native suite: **93/93 passed**. All five firmware builds passed:
+  `rt_spark_wifi_join` 37,884 B RAM / 26,992 B flash;
+  `rt_spark_wifi_poc` and `rt_spark_wifi_poc_slow` each 37,880 B RAM /
+  23,492 B flash; `rt_spark_wifi_scan` 37,880 B RAM / 24,700 B flash; release
+  `rt_spark` 36,508 B RAM / 32,468 B flash. The three non-JOIN Wi-Fi images
+  report an existing unused `join_attempted` variable warning; the JOIN and
+  release builds emitted no project warnings. No firmware was flashed.
+- At the software-only band-correction checkpoint, no JOIN hardware run had
+  occurred. The later user-reported JOIN ACK followed by DISCONNECT is recorded
+  at the top of this phase; it still does not prove association or establish
+  the installed module's full protocol compatibility. AP3216C remains open.
+- New user report: the phone hotspot continues to show one client for over a
+  minute while firmware is in `FAULT/REMOTE_ERROR`, then shows zero when the
+  board is unplugged. This supports possible continued module association but
+  does not rule out a cached hotspot display. The pinned command list has no
+  explicit association-status query. It does contain command 13 `GET_RSSI`,
+  exposed as an integer RSSI getter; its disconnected behavior is unspecified,
+  so it is only a possible diagnostic, not proof of link state. In current
+  firmware, the accepted DISCONNECT ends association waiting and the worker
+  changes state to `FAULT`; subsequent polling runs only while state is
+  `CONNECTED`. Thus a later CONNECT callback could remain unprocessed. A
+  bounded observation-only drain after DISCONNECT is the smallest diagnostic
+  to check for later callbacks while keeping state `FAULT` and making no new
+  JOIN attempt. No implementation or hardware change has been made for this
+  finding.
+- The JOIN diagnostic now performs a bounded post-DISCONNECT observation:
+  up to 5,000 ms and at most 32 SPI exchanges, using only existing IRQ/pending
+  handling, transport validation and callback parsing. It records callbacks in
+  `POST_DISCONNECT`, counts malformed packets and transport errors, and reports
+  `NO_ADDITIONAL_CALLBACKS` when none validate. State remains DISCONNECTED until
+  the existing caller moves it to FAULT; observation does not promote it or
+  send another JOIN. Synthetic coverage includes delayed CONNECT, silence,
+  malformed packets, wrap-safe timeout, exchange cap and one-shot JOIN claim.
+- Expected trace example:
+  `RW007 cb seq=2 phase=POST_DISCONNECT event=1 kind=connected rr=0 vl=0 decision=REJECTED parse=OK status=UNEXPECTED state=DISCONNECTED>DISCONNECTED`.
+  No valid callback yields `status=NO_ADDITIONAL_CALLBACKS`; that only reports
+  what was observed during the bounded window.
+- Verification after the observer change: native **101/101 passed**; all five
+  builds passed. PoC and slow: 37,880 B RAM / 23,676 B flash each; scan:
+  37,880 / 24,868 B; JOIN: 38,112 / 28,864 B; release: 36,508 / 32,468 B.
+  The three non-JOIN Wi-Fi builds retain the existing unused `join_attempted`
+  warning; no new warnings remain. `git diff --check` passed. No board test,
+  upload, commit or push was performed.
+- Follow-up header repair restored the callback-trace, JOIN-attempt and
+  post-DISCONNECT declarations from the verified Phase 5 patch backup. The
+  native suite again passed **101/101** and all five firmware environments
+  passed; no firmware was flashed, and no commit or push was made.
+- The board is still running the earlier flashed `rt_spark_wifi_join`
+  diagnostic configuration (SPI2 /128, JOIN/callback diagnostics), according
+  to the user. The local `.pio/build/rt_spark_wifi_join/firmware.bin` is the
+  later observer build (29,280 bytes; SHA-256
+  `6cf7ca3bc78125a1dc6eb0b4e3bfaac551023ace6d731d7edf16828b4c4c9010`), so it
+  must not be treated as the board image. No archived copy of the earlier
+  flashed binary was found among repository firmware artifacts; its exact
+  binary cannot currently be preserved or matched from this checkout.
 
 ## Session 04: read-only station scan hardware verified
 - User-reported board result: INIT=OK, GET_SN=OK (32 bytes), GET_VSR=OK
@@ -163,7 +309,7 @@ Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed
 - Fold 5 stays sealed for evaluation until final model selection, preprocessing,
   threshold and event-rule decisions are frozen. Prior access was limited to
   integrity/count auditing; no held-out predictions or metrics.
-- Still open: AP3216C sensor glitch; RW007 Wi-Fi proof of concept; CNN result
+- Still open: AP3216C sensor glitch; RW007 DHCP/TCP network testing; CNN result
   review; independent hardware classifier testing; backend; Android application;
   firmware integration. Step 2B requires separate approval; fold 5 remains sealed.
 - Independent hardware classifier testing requires at least 20 unique unseen cry
@@ -183,7 +329,7 @@ Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed
 | AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
 | Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
 | Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; quiet per-second RMS about 20-27 counts. |
-| RW007 SPI / Stage 1 identification | works on board (user-verified) | SPI2 /128 at 328125 Hz; INIT attempt 1 all-zero BAD_HEADER, attempt 2 success using sequence 1; GET_SN=32 bytes; GET_VSR=24 bytes; final state IDENTIFIED. Association and network connectivity remain unverified. |
+| RW007 SPI / identification, scan and association state | works on board (user-verified) | SPI2 /128 at 328125 Hz; INIT attempt 1 all-zero BAD_HEADER, attempt 2 success using sequence 1; GET_SN=32 bytes; GET_VSR=24 bytes; scan completed with 9 APs. User later observed `ASSOCIATED error=OK` unchanged for five minutes on the previously flashed JOIN diagnostic. DHCP/IP, TCP, TLS and backend connectivity remain unverified. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
