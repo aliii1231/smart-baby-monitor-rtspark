@@ -1,7 +1,7 @@
 """Expected values are literal arithmetic/sets, not model-produced references.
 
 Conv counts: (9*in+1)*out. Metrics fixture TN=2,FP=1,FN=1,TP=2.
-Event fixtures list known sample starts; three adjacent windows span two seconds.
+Event fixtures cover active adjacent-pair and historical three-window rules.
 No dataset audio is required or opened by these tests.
 """
 import json
@@ -19,7 +19,10 @@ from ml.cnn_data import (augment, normalized, read_clip, require_folds,
                          training_normalization)
 from ml.cnn_model import CryCNN, seed_everything
 from ml.evaluate_cnn import binary_metrics, evaluate, predict
-from ml.event_confirmation import confirmed_clips
+from ml.event_confirmation import (
+    confirmed_clips,
+    confirmed_clips_three_consecutive,
+)
 from ml.pipeline import log_mel
 from ml.step1 import choose_threshold
 
@@ -141,11 +144,57 @@ class CNNTests(unittest.TestCase):
             self.assertAlmostEqual(result[key], 2/3)
         self.assertAlmostEqual(result["false_positive_rate"], 1/3)
 
-    def test_events_gap_boundary_and_single_emission(self):
+    def test_active_confirmation_emits_once_per_adjacent_positive_run(self):
         rec = records("a", [0,8000,16000,24000,32000]) + records("b", [0,8000])
-        self.assertEqual(confirmed_clips(rec, [True]*7, [dict(filename="a"),dict(filename="b")]), {"a":1,"b":0})
-        rec = records("a", [0,8000,24000,32000])
-        self.assertEqual(confirmed_clips(rec, [True]*4, [dict(filename="a")]), {"a":0})
+        self.assertEqual(
+            confirmed_clips(
+                rec, [True] * 7, [dict(filename="a"), dict(filename="b")]
+            ),
+            {"a": 1, "b": 1},
+        )
+
+    def test_active_confirmation_truth_table_for_three_windows(self):
+        patterns = (
+            ([True, True, True], True),
+            ([True, True, False], True),
+            ([False, True, True], True),
+            ([True, False, True], False),
+            ([True, False, False], False),
+            ([False, False, False], False),
+        )
+        clip = [dict(filename="a")]
+        for values, expected in patterns:
+            with self.subTest(values=values):
+                rec = records("a", [0, 8000, 16000])
+                self.assertEqual(confirmed_clips(rec, values, clip)["a"] > 0,
+                                 expected)
+
+    def test_missing_windows_and_recording_boundaries_do_not_form_pairs(self):
+        rec = records("a", [0, 16000])
+        self.assertEqual(confirmed_clips(rec, [True, True], [dict(filename="a")]),
+                         {"a": 0})
+        rec = records("a", [8000]) + records("b", [0])
+        self.assertEqual(
+            confirmed_clips(rec, [True, True], [dict(filename="a"), dict(filename="b")]),
+            {"a": 0, "b": 0},
+        )
+        rec = records("a", [0, 8000, 24000, 32000])
+        self.assertEqual(confirmed_clips(rec, [True] * 4, [dict(filename="a")]),
+                         {"a": 2})
+
+    def test_historical_confirmation_still_requires_three_consecutive_windows(self):
+        rec = records("a", [0, 8000, 16000])
+        clip = [dict(filename="a")]
+        self.assertEqual(confirmed_clips_three_consecutive(
+            rec, [True, True, False], clip), {"a": 0})
+        self.assertEqual(confirmed_clips_three_consecutive(
+            rec, [True, True, True], clip), {"a": 1})
+
+    def test_fold4_evaluation_keeps_historical_confirmation_protocol(self):
+        rec = records("a", [0, 8000, 16000])
+        clips = [dict(filename="a", fold=4, target=20, category="crying_baby")]
+        result = evaluate(rec, [0.9, 0.9, 0.1], clips, threshold=0.5)
+        self.assertEqual(result["clip"]["confusion_matrix"], [[0, 0], [1, 0]])
 
     def test_negative_resets_and_new_run_can_confirm(self):
         rec = records("a", [i*8000 for i in range(7)])

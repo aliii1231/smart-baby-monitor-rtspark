@@ -10,6 +10,11 @@
 #define USART1_BAUD_RATE 115200U
 #endif
 
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+#define AUDIO_STREAM_UART_TIMEOUT_MS 50U
+static uint8_t audio_frame_buffer[AUDIO_STREAM_FRAME_MAX_SIZE];
+#endif
+
 static UART_HandleTypeDef huart1;
 static SemaphoreHandle_t log_mutex;
 
@@ -85,48 +90,26 @@ void USART1_Log(const char *format, ...)
 }
 
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
-uint8_t USART1_SendWavPcm16Mono(const int16_t *samples,
-                               uint32_t sample_count)
+uint8_t USART1_SendAudioStreamFrame(const AudioStreamFrame *frame)
 {
-    static const uint8_t end_marker[] = "WAVEND\r\n";
-    char begin_marker[32];
-    if ((samples == NULL) || (sample_count != 16000U) || (log_mutex == NULL))
+    size_t encoded_size = 0U;
+    if ((frame == NULL) || (log_mutex == NULL) ||
+        (AudioStreamFrame_Encode(frame, audio_frame_buffer,
+                                 sizeof(audio_frame_buffer),
+                                 &encoded_size) != AUDIO_STREAM_FRAME_OK))
+    {
+        return 0U;
+    }
+    if (xSemaphoreTake(log_mutex,
+                       pdMS_TO_TICKS(AUDIO_STREAM_UART_TIMEOUT_MS)) != pdTRUE)
     {
         return 0U;
     }
 
-    const int marker_len = snprintf(begin_marker, sizeof(begin_marker),
-                                    "WAVBEGIN %lu\r\n",
-                                    (unsigned long)(sample_count * 2U));
-    if ((marker_len <= 0) || ((size_t)marker_len >= sizeof(begin_marker)))
-    {
-        return 0U;
-    }
-    if (xSemaphoreTake(log_mutex, portMAX_DELAY) != pdTRUE)
-    {
-        return 0U;
-    }
-
-    uint8_t success = 1U;
-    if (HAL_UART_Transmit(&huart1, (uint8_t *)begin_marker,
-                          (uint16_t)marker_len, HAL_MAX_DELAY) != HAL_OK)
-    {
-        success = 0U;
-    }
-    if ((success != 0U) &&
-        (HAL_UART_Transmit(&huart1, (uint8_t *)(void *)samples,
-                           (uint16_t)(sample_count * 2U),
-                           HAL_MAX_DELAY) != HAL_OK))
-    {
-        success = 0U;
-    }
-    if ((success != 0U) &&
-        (HAL_UART_Transmit(&huart1, (uint8_t *)end_marker,
-                           (uint16_t)(sizeof(end_marker) - 1U),
-                           HAL_MAX_DELAY) != HAL_OK))
-    {
-        success = 0U;
-    }
+    const uint8_t success =
+        (uint8_t)(HAL_UART_Transmit(&huart1, audio_frame_buffer,
+                                    (uint16_t)encoded_size,
+                                    AUDIO_STREAM_UART_TIMEOUT_MS) == HAL_OK);
     (void)xSemaphoreGive(log_mutex);
     return success;
 }

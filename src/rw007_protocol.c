@@ -548,10 +548,54 @@ RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
 RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state)
 {
     if (attempted == NULL) return RW_BAD_LENGTH;
-    if (*attempted != 0U || state != RW_WIFI_STATE_STATION)
+    if (*attempted != 0U ||
+        (state != RW_WIFI_STATE_STATION &&
+         state != RW_WIFI_STATE_DISCONNECTED))
         return RW_UNEXPECTED;
     *attempted = 1U;
     return RW_OK;
+}
+
+void Rw_ReconnectPolicyReset(RwReconnectPolicy *policy)
+{
+    if (policy == NULL) return;
+    memset(policy, 0, sizeof(*policy));
+}
+
+uint32_t Rw_ReconnectPolicySchedule(RwReconnectPolicy *policy,
+                                    uint32_t now_ms)
+{
+    uint32_t delay_ms;
+    if (policy == NULL) return 30000U;
+    if (policy->armed != 0U)
+    {
+        const int32_t remaining = (int32_t)(policy->retry_at_ms - now_ms);
+        return remaining > 0 ? (uint32_t)remaining : 0U;
+    }
+
+    if (policy->failures < 5U)
+    {
+        delay_ms = 1000U << policy->failures;
+        ++policy->failures;
+    }
+    else
+    {
+        delay_ms = 30000U;
+        policy->failures = 6U;
+    }
+    policy->retry_at_ms = now_ms + delay_ms;
+    policy->armed = 1U;
+    return delay_ms;
+}
+
+uint8_t Rw_ReconnectPolicyTakeDue(RwReconnectPolicy *policy,
+                                  uint32_t now_ms)
+{
+    if (policy == NULL || policy->armed == 0U ||
+        (int32_t)(now_ms - policy->retry_at_ms) < 0)
+        return 0U;
+    policy->armed = 0U;
+    return 1U;
 }
 
 static void increment_join_counter(uint32_t *counter)
@@ -848,20 +892,552 @@ RwStatus Rw_FormatApSelectionDiagnostic(char *out, size_t capacity,
     return count >= 0 && (size_t)count < capacity ? RW_OK : RW_BAD_LENGTH;
 }
 
+static RwStatus station_ethernet_frame_length(const uint8_t *packet,
+                                              size_t packet_length,
+                                              size_t *frame_length)
+{
+    if (frame_length != NULL) *frame_length = 0U;
+    if (packet == NULL || frame_length == NULL ||
+        packet_length < RW_STA_ETH_ENVELOPE_SIZE ||
+        packet_length > RW_PACKET_SIZE) return RW_BAD_LENGTH;
+    uint32_t data_length = get32(packet);
+    uint32_t data_type = get32(packet + 4U);
+    if (data_length > RW_STA_ETH_MAX_FRAME_SIZE ||
+        (size_t)data_length != packet_length - RW_STA_ETH_ENVELOPE_SIZE)
+        return RW_BAD_LENGTH;
+    if (data_type != RW_DATA_TYPE_STA_ETH) return RW_UNEXPECTED;
+    if (data_length < RW_STA_ETH_MIN_FRAME_SIZE) return RW_BAD_PACKET;
+    *frame_length = (size_t)data_length;
+    return RW_OK;
+}
+
+RwStatus Rw_EncodeStationEthernet(uint8_t *packet, size_t packet_capacity,
+                                  const uint8_t *frame, size_t frame_length,
+                                  size_t *packet_length)
+{
+    if (packet_length == NULL) return RW_BAD_LENGTH;
+    *packet_length = 0U;
+    if (packet == NULL || frame == NULL ||
+        frame_length < RW_STA_ETH_MIN_FRAME_SIZE ||
+        frame_length > RW_STA_ETH_MAX_FRAME_SIZE)
+        return RW_BAD_LENGTH;
+
+    /* Rw_Exchange clocks a four-byte-rounded payload. Reserve and clear that
+     * tail as well as the exact envelope+frame length so no stale bytes leave
+     * the MCU. The envelope's data_len excludes its own eight bytes. */
+    const size_t encoded_length = RW_STA_ETH_ENVELOPE_SIZE + frame_length;
+    const size_t padded_length = (encoded_length + 3U) & ~(size_t)3U;
+    if (padded_length > RW_PACKET_SIZE || packet_capacity < padded_length)
+        return RW_BAD_LENGTH;
+
+    /* memmove permits an in-place frame source such as packet+8. */
+    memmove(packet + RW_STA_ETH_ENVELOPE_SIZE, frame, frame_length);
+    put32(packet, (uint32_t)frame_length);
+    put32(packet + 4U, RW_DATA_TYPE_STA_ETH);
+    if (padded_length > encoded_length)
+        memset(packet + encoded_length, 0, padded_length - encoded_length);
+    *packet_length = encoded_length;
+    return RW_OK;
+}
+
+RwStatus Rw_DecodeStationEthernet(const uint8_t *packet, size_t packet_length,
+                                  uint8_t *frame, size_t frame_capacity,
+                                  size_t *frame_length)
+{
+    size_t validated_length = 0U;
+    if (frame_length != NULL) *frame_length = 0U;
+    if (frame_length == NULL) return RW_BAD_LENGTH;
+
+    RwStatus status = station_ethernet_frame_length(packet, packet_length,
+                                                    &validated_length);
+    if (status != RW_OK) return status;
+    if (frame == NULL) return RW_BAD_LENGTH;
+    if (frame_capacity < validated_length) return RW_RX_TOO_SMALL;
+
+    /* All envelope, type, and destination checks precede the only copy. */
+    memmove(frame, packet + RW_STA_ETH_ENVELOPE_SIZE, validated_length);
+    *frame_length = validated_length;
+    return RW_OK;
+}
+
+static RwStatus station_ethernet_rx_frame_info(const uint8_t *packet,
+                                               size_t packet_length,
+                                               size_t *frame_length,
+                                               size_t *padding_length,
+                                               uint8_t *padding_inconsistent)
+{
+    if (frame_length != NULL) *frame_length = 0U;
+    if (padding_length != NULL) *padding_length = 0U;
+    if (padding_inconsistent != NULL) *padding_inconsistent = 0U;
+    if (packet == NULL || frame_length == NULL || packet_length <
+        RW_STA_ETH_ENVELOPE_SIZE || packet_length > RW_PACKET_SIZE)
+        return RW_BAD_LENGTH;
+
+    const uint32_t data_length = get32(packet);
+    const uint32_t data_type = get32(packet + 4U);
+    if (data_length > RW_STA_ETH_MAX_FRAME_SIZE) return RW_BAD_LENGTH;
+    if (data_type != RW_DATA_TYPE_STA_ETH) return RW_UNEXPECTED;
+
+    const size_t exact_length = RW_STA_ETH_ENVELOPE_SIZE +
+                                (size_t)data_length;
+    const size_t rounded_length = (exact_length + 3U) & ~(size_t)3U;
+    if (packet_length != exact_length && packet_length != rounded_length) {
+        if (padding_inconsistent != NULL) *padding_inconsistent = 1U;
+        return RW_BAD_LENGTH;
+    }
+    if (packet_length == rounded_length && rounded_length != exact_length) {
+        for (size_t i = exact_length; i < rounded_length; ++i) {
+            if (packet[i] != 0U) {
+                if (padding_inconsistent != NULL)
+                    *padding_inconsistent = 1U;
+                return RW_BAD_LENGTH;
+            }
+        }
+        if (padding_length != NULL)
+            *padding_length = rounded_length - exact_length;
+    }
+
+    /* Parsing validates and classifies only. Callers discard short frames;
+     * the copy decoder above retains its stricter 14-byte minimum. */
+    *frame_length = (size_t)data_length;
+    return RW_OK;
+}
+
+static uint8_t valid_unicast_ipv4(const uint8_t address[4])
+{
+    uint8_t any = 0U, all_ff = 1U;
+    if (address == NULL) return 0U;
+    for (size_t i = 0U; i < 4U; ++i) {
+        any |= address[i];
+        all_ff &= (uint8_t)(address[i] == 0xFFU);
+    }
+    return (uint8_t)(any != 0U && all_ff == 0U && address[0] != 0U &&
+                     address[0] != 127U && address[0] < 224U);
+}
+
+uint8_t Rw_IsValidUnicastMac(const uint8_t mac[6])
+{
+    uint8_t any = 0U, all_ff = 1U;
+    if (mac == NULL) return 0U;
+    for (size_t i = 0U; i < 6U; ++i) {
+        any |= mac[i];
+        all_ff &= (uint8_t)(mac[i] == 0xFFU);
+    }
+    return (uint8_t)(any != 0U && all_ff == 0U && (mac[0] & 1U) == 0U);
+}
+
+RwStatus Rw_BuildArpRequest(uint8_t *frame, size_t frame_capacity,
+                            const uint8_t station_mac[6],
+                            const uint8_t station_ipv4[4],
+                            const uint8_t gateway_ipv4[4],
+                            size_t *frame_length)
+{
+    if (frame_length != NULL) *frame_length = 0U;
+    if (frame == NULL || station_mac == NULL || station_ipv4 == NULL ||
+        gateway_ipv4 == NULL || frame_length == NULL ||
+        frame_capacity < RW_ARP_MIN_ETHERNET_FRAME_LENGTH)
+        return RW_BAD_LENGTH;
+    if (Rw_IsValidUnicastMac(station_mac) == 0U ||
+        valid_unicast_ipv4(station_ipv4) == 0U ||
+        valid_unicast_ipv4(gateway_ipv4) == 0U ||
+        memcmp(station_ipv4, gateway_ipv4, 4U) == 0)
+        return RW_BAD_PACKET;
+
+    /* RFC 826 ARP request in a 60-byte Ethernet frame (no FCS). ARP itself
+     * has no checksum; the zero tail is Ethernet minimum-frame padding. */
+    memset(frame, 0, RW_ARP_MIN_ETHERNET_FRAME_LENGTH);
+    memset(frame, 0xFF, 6U);
+    memcpy(frame + 6U, station_mac, 6U);
+    frame[12] = 0x08U; frame[13] = 0x06U;
+    frame[14] = 0x00U; frame[15] = 0x01U; /* Ethernet hardware type. */
+    frame[16] = 0x08U; frame[17] = 0x00U; /* IPv4 protocol type. */
+    frame[18] = 6U; frame[19] = 4U;
+    frame[20] = 0x00U; frame[21] = 0x01U; /* ARP request. */
+    memcpy(frame + 22U, station_mac, 6U);  /* sender hardware address. */
+    memcpy(frame + 28U, station_ipv4, 4U);
+    /* Target hardware address remains zero for an ARP request. */
+    memcpy(frame + 38U, gateway_ipv4, 4U);
+    *frame_length = RW_ARP_MIN_ETHERNET_FRAME_LENGTH;
+    return RW_OK;
+}
+
+RwStatus Rw_BuildArpProbe(uint8_t *frame, size_t frame_capacity,
+                          const uint8_t station_mac[6],
+                          const uint8_t target_ipv4[4],
+                          size_t *frame_length)
+{
+    if (frame_length != NULL) *frame_length = 0U;
+    if (frame == NULL || station_mac == NULL || target_ipv4 == NULL ||
+        frame_length == NULL ||
+        frame_capacity < RW_ARP_MIN_ETHERNET_FRAME_LENGTH)
+        return RW_BAD_LENGTH;
+    if (Rw_IsValidUnicastMac(station_mac) == 0U ||
+        valid_unicast_ipv4(target_ipv4) == 0U)
+        return RW_BAD_PACKET;
+
+    /* RFC 5227 Probe: broadcast ARP Request, SPA=0, THA=0, TPA=target.
+     * The Ethernet minimum frame is padded to 60 bytes (excluding FCS). */
+    memset(frame, 0, RW_ARP_MIN_ETHERNET_FRAME_LENGTH);
+    memset(frame, 0xFF, 6U);
+    memcpy(frame + 6U, station_mac, 6U);
+    frame[12] = 0x08U; frame[13] = 0x06U;
+    frame[14] = 0x00U; frame[15] = 0x01U;
+    frame[16] = 0x08U; frame[17] = 0x00U;
+    frame[18] = 6U; frame[19] = 4U;
+    frame[20] = 0x00U; frame[21] = 0x01U;
+    memcpy(frame + 22U, station_mac, 6U);
+    /* SPA and THA remain zero for an RFC 5227 address-conflict probe. */
+    memcpy(frame + 38U, target_ipv4, 4U);
+    *frame_length = RW_ARP_MIN_ETHERNET_FRAME_LENGTH;
+    return RW_OK;
+}
+
+RwStatus Rw_MatchArpReplyPacket(const uint8_t *packet, size_t packet_length,
+                               const uint8_t station_mac[6],
+                               const uint8_t station_ipv4[4],
+                               const uint8_t gateway_ipv4[4],
+                               uint8_t *matched, uint16_t *frame_length_out,
+                               uint16_t *ethertype_out)
+{
+    if (matched != NULL) *matched = 0U;
+    if (frame_length_out != NULL) *frame_length_out = 0U;
+    if (ethertype_out != NULL) *ethertype_out = 0U;
+    if (matched == NULL || frame_length_out == NULL || ethertype_out == NULL ||
+        station_mac == NULL || station_ipv4 == NULL || gateway_ipv4 == NULL)
+        return RW_BAD_LENGTH;
+    if (Rw_IsValidUnicastMac(station_mac) == 0U ||
+        valid_unicast_ipv4(station_ipv4) == 0U ||
+        valid_unicast_ipv4(gateway_ipv4) == 0U ||
+        memcmp(station_ipv4, gateway_ipv4, 4U) == 0)
+        return RW_BAD_PACKET;
+
+    size_t frame_length = 0U;
+    RwStatus status = station_ethernet_rx_frame_info(packet, packet_length,
+                                                     &frame_length, NULL, NULL);
+    if (status != RW_OK) return status;
+    if (frame_length > UINT16_MAX) return RW_BAD_LENGTH;
+    *frame_length_out = (uint16_t)frame_length;
+    if (frame_length < RW_STA_ETH_MIN_FRAME_SIZE) return RW_BAD_PACKET;
+
+    const uint8_t *frame = packet + RW_STA_ETH_ENVELOPE_SIZE;
+    const uint16_t ethertype = (uint16_t)(((uint16_t)frame[12] << 8) |
+                                          frame[13]);
+    *ethertype_out = ethertype;
+    if (ethertype != 0x0806U) return RW_UNEXPECTED;
+    if (frame_length < RW_ARP_IPV4_FRAME_LENGTH) return RW_BAD_PACKET;
+
+    /* ARP header: Ethernet/IPv4, hlen=6, plen=4. A valid but unrelated ARP
+     * packet is not malformed; it simply does not satisfy this probe. */
+    if (frame[14] != 0x00U || frame[15] != 0x01U ||
+        frame[16] != 0x08U || frame[17] != 0x00U ||
+        frame[18] != 6U || frame[19] != 4U)
+        return RW_BAD_PACKET;
+    if (frame[20] != 0x00U || frame[21] != 0x02U)
+        return RW_OK; /* Not an ARP reply. */
+    if (Rw_IsValidUnicastMac(frame + 22U) == 0U ||
+        memcmp(frame + 6U, frame + 22U, 6U) != 0)
+        return RW_BAD_PACKET;
+    if (memcmp(frame, station_mac, 6U) == 0 &&
+        memcmp(frame + 22U, frame + 6U, 6U) == 0 &&
+        memcmp(frame + 28U, gateway_ipv4, 4U) == 0 &&
+        memcmp(frame + 32U, station_mac, 6U) == 0 &&
+        memcmp(frame + 38U, station_ipv4, 4U) == 0)
+        *matched = 1U;
+    return RW_OK;
+}
+
+RwStatus Rw_MatchArpProbeReplyPacket(const uint8_t *packet,
+                                    size_t packet_length,
+                                    const uint8_t station_mac[6],
+                                    const uint8_t target_ipv4[4],
+                                    uint8_t *matched,
+                                    uint16_t *frame_length_out,
+                                    uint16_t *ethertype_out)
+{
+    static const uint8_t zero_ipv4[4] = {0U, 0U, 0U, 0U};
+    if (matched != NULL) *matched = 0U;
+    if (frame_length_out != NULL) *frame_length_out = 0U;
+    if (ethertype_out != NULL) *ethertype_out = 0U;
+    if (matched == NULL || frame_length_out == NULL ||
+        ethertype_out == NULL || station_mac == NULL || target_ipv4 == NULL)
+        return RW_BAD_LENGTH;
+    if (Rw_IsValidUnicastMac(station_mac) == 0U ||
+        valid_unicast_ipv4(target_ipv4) == 0U)
+        return RW_BAD_PACKET;
+
+    size_t frame_length = 0U;
+    RwStatus status = station_ethernet_rx_frame_info(packet, packet_length,
+                                                     &frame_length, NULL, NULL);
+    if (status != RW_OK) return status;
+    if (frame_length > UINT16_MAX) return RW_BAD_LENGTH;
+    *frame_length_out = (uint16_t)frame_length;
+    if (frame_length < RW_ARP_IPV4_FRAME_LENGTH) return RW_BAD_PACKET;
+
+    const uint8_t *frame = packet + RW_STA_ETH_ENVELOPE_SIZE;
+    const uint16_t ethertype = (uint16_t)(((uint16_t)frame[12] << 8) |
+                                          frame[13]);
+    *ethertype_out = ethertype;
+    if (ethertype != 0x0806U) return RW_UNEXPECTED;
+    if (frame[14] != 0x00U || frame[15] != 0x01U ||
+        frame[16] != 0x08U || frame[17] != 0x00U ||
+        frame[18] != 6U || frame[19] != 4U)
+        return RW_BAD_PACKET;
+    if (frame[20] != 0x00U || frame[21] != 0x02U)
+        return RW_OK;
+    if (Rw_IsValidUnicastMac(frame + 22U) == 0U ||
+        memcmp(frame + 6U, frame + 22U, 6U) != 0)
+        return RW_BAD_PACKET;
+
+    /* A probe reply is addressed to the station MAC but has TPA=0. The
+     * expected gateway is matched by its ARP sender IP; its MAC is not logged
+     * or treated as authenticated. */
+    if (memcmp(frame, station_mac, 6U) == 0 &&
+        memcmp(frame + 28U, target_ipv4, 4U) == 0 &&
+        memcmp(frame + 32U, station_mac, 6U) == 0 &&
+        memcmp(frame + 38U, zero_ipv4, sizeof(zero_ipv4)) == 0)
+        *matched = 1U;
+    return RW_OK;
+}
+
+RwStatus Rw_StationPreflightHeader(const uint8_t phase4_header[16],
+                                  uint16_t expected_sequence,
+                                  uint8_t *slave_rx_buffers)
+{
+    if (slave_rx_buffers != NULL) *slave_rx_buffers = 0U;
+    if (phase4_header == NULL || slave_rx_buffers == NULL)
+        return RW_BAD_LENGTH;
+    RwHeaderInspection inspection;
+    RwStatus status = Rw_InspectHeader(phase4_header, expected_sequence,
+                                      &inspection);
+    if (status != RW_OK) return status;
+    if (inspection.phase4_status != RW_OK)
+        return inspection.phase4_status;
+    *slave_rx_buffers = inspection.rx_buffers;
+    return RW_OK;
+}
+
+RwStatus Rw_ArpProbeClaim(RwArpProbe *probe)
+{
+    if (probe == NULL) return RW_BAD_LENGTH;
+    if (probe->attempted != 0U) return RW_UNEXPECTED;
+    probe->attempted = 1U;
+    return RW_OK;
+}
+
+RwStatus Rw_ArpProbeStartWait(RwArpProbe *probe, uint32_t now_tick)
+{
+    if (probe == NULL) return RW_BAD_LENGTH;
+    if (probe->attempted == 0U || probe->wait_active != 0U ||
+        probe->reply_matched != 0U) return RW_UNEXPECTED;
+    probe->start_tick = now_tick;
+    probe->wait_active = 1U;
+    return RW_OK;
+}
+
+void Rw_ArpProbeStopWait(RwArpProbe *probe)
+{
+    if (probe != NULL) probe->wait_active = 0U;
+}
+
+void Rw_ArpProbeRecordMatch(RwArpProbe *probe)
+{
+    if (probe == NULL || probe->attempted == 0U) return;
+    probe->reply_matched = 1U;
+    probe->wait_active = 0U;
+}
+
+uint8_t Rw_ArpProbeExpired(const RwArpProbe *probe, uint32_t now_tick,
+                           uint32_t timeout_ms)
+{
+    if (probe == NULL || probe->wait_active == 0U ||
+        probe->reply_matched != 0U) return 0U;
+    return (uint32_t)(now_tick - probe->start_tick) >= timeout_ms
+        ? 1U : 0U;
+}
+
 RwStatus Rw_ParseStationEthernet(const uint8_t *packet, size_t length,
                                  size_t *frame_length)
 {
     if (frame_length != NULL) *frame_length = 0U;
-    if (packet == NULL || frame_length == NULL || length < 8U ||
-        length > RW_PACKET_SIZE) return RW_BAD_LENGTH;
-    uint32_t data_length = get32(packet);
-    uint32_t data_type = get32(packet + 4U);
-    if (data_length > RW_STA_ETH_MAX_FRAME_SIZE ||
-        (size_t)data_length != length - 8U) return RW_BAD_LENGTH;
+    if (frame_length == NULL) return RW_BAD_LENGTH;
+    return station_ethernet_rx_frame_info(packet, length, frame_length,
+                                          NULL, NULL);
+}
+
+static void rx_census_increment(uint32_t *counter)
+{
+    if (*counter != UINT32_MAX) ++*counter;
+}
+
+static void rx_census_add(uint32_t *counter, uint32_t amount)
+{
+    if (UINT32_MAX - *counter < amount) *counter = UINT32_MAX;
+    else *counter += amount;
+}
+
+static void rx_census_record_first_bad(RwRxCensus *census,
+                                       size_t rx_length,
+                                       uint32_t advertised_length,
+                                       uint8_t reason)
+{
+    if (census->first_bad_reason != RW_RX_CENSUS_BAD_NONE) return;
+    census->first_bad_rx_length = rx_length > UINT32_MAX
+        ? UINT32_MAX : (uint32_t)rx_length;
+    census->first_bad_advertised_length = advertised_length;
+    census->first_bad_reason = reason;
+}
+
+static uint8_t rx_census_record_ethertype(RwRxCensus *census,
+                                          uint16_t ethertype)
+{
+    for (uint8_t i = 0U; i < census->ethertype_count; ++i) {
+        if (census->ethertypes[i].ethertype == ethertype) {
+            rx_census_increment(&census->ethertypes[i].count);
+            return 1U;
+        }
+    }
+    if (census->ethertype_count >= RW_RX_CENSUS_ETHERTYPE_CAPACITY) {
+        rx_census_increment(&census->untracked_ethertype_frames);
+        return 0U;
+    }
+    uint8_t index = census->ethertype_count++;
+    census->ethertypes[index].ethertype = ethertype;
+    census->ethertypes[index].count = 1U;
+    return 1U;
+}
+
+void Rw_RxCensusReset(RwRxCensus *census)
+{
+    if (census != NULL) memset(census, 0, sizeof(*census));
+}
+
+uint8_t Rw_RxCensusClaimEntryProbe(RwRxCensus *census)
+{
+    if (census == NULL || census->entry_probe_claimed != 0U) return 0U;
+    census->entry_probe_claimed = 1U;
+    return 1U;
+}
+
+void Rw_RxCensusRecordExchange(RwRxCensus *census, uint32_t irq_before,
+                              uint32_t irq_after, uint16_t received_length)
+{
+    if (census != NULL && received_length != 0U && irq_before == irq_after)
+        rx_census_increment(&census->rx_packets_without_irq);
+}
+
+RwStatus Rw_RxCensusObserve(RwRxCensus *census, const uint8_t *packet,
+                            size_t packet_length, uint8_t *frame_usable)
+{
+    if (frame_usable != NULL) *frame_usable = 0U;
+    if (census == NULL || packet == NULL || frame_usable == NULL)
+        return RW_BAD_LENGTH;
+    if (packet_length > RW_PACKET_SIZE) {
+        rx_census_increment(&census->oversized_packets);
+        rx_census_record_first_bad(census, packet_length, UINT32_MAX,
+                                   RW_RX_CENSUS_BAD_PACKET_OVERSIZE);
+        return RW_BAD_LENGTH;
+    }
+    if (packet_length < RW_STA_ETH_ENVELOPE_SIZE) return RW_BAD_LENGTH;
+
+    const uint32_t data_length = get32(packet);
+    const uint32_t data_type = get32(packet + 4U);
     if (data_type != RW_DATA_TYPE_STA_ETH) return RW_UNEXPECTED;
-    if (data_length == 0U) return RW_BAD_PACKET;
-    *frame_length = (size_t)data_length;
+    if (data_length > RW_STA_ETH_MAX_FRAME_SIZE) {
+        rx_census_increment(&census->oversized_frames);
+        rx_census_record_first_bad(census, packet_length, data_length,
+                                   RW_RX_CENSUS_BAD_FRAME_OVERSIZE);
+        return RW_BAD_LENGTH;
+    }
+    size_t frame_length = 0U, padding_length = 0U;
+    uint8_t padding_inconsistent = 0U;
+    RwStatus status = station_ethernet_rx_frame_info(packet, packet_length,
+        &frame_length, &padding_length, &padding_inconsistent);
+    if (status != RW_OK) {
+        if (padding_inconsistent != 0U) {
+            rx_census_increment(&census->padding_inconsistencies);
+            rx_census_record_first_bad(census, packet_length, data_length,
+                                       RW_RX_CENSUS_BAD_PADDING);
+        }
+        return status;
+    }
+    if (padding_length != 0U) {
+        rx_census_increment(&census->padded_frames);
+        rx_census_add(&census->padding_bytes, (uint32_t)padding_length);
+    }
+
+    rx_census_increment(&census->ethernet_frames);
+    rx_census_add(&census->total_frame_bytes, (uint32_t)frame_length);
+    if (census->has_frame == 0U) {
+        census->minimum_frame_length = (uint16_t)frame_length;
+        census->maximum_frame_length = (uint16_t)frame_length;
+        census->has_frame = 1U;
+    } else {
+        if (frame_length < census->minimum_frame_length)
+            census->minimum_frame_length = (uint16_t)frame_length;
+        if (frame_length > census->maximum_frame_length)
+            census->maximum_frame_length = (uint16_t)frame_length;
+    }
+    if ((frame_length & 3U) != 0U)
+        rx_census_increment(&census->non_multiple_of_four_frame_lengths);
+    if (frame_length == 42U)
+        rx_census_increment(&census->frames_exactly_42_bytes);
+    if (frame_length == 60U)
+        rx_census_increment(&census->frames_exactly_60_bytes);
+
+    uint8_t bin;
+    if (frame_length <= 63U) bin = 0U;
+    else if (frame_length <= 127U) bin = 1U;
+    else if (frame_length <= 255U) bin = 2U;
+    else if (frame_length <= 511U) bin = 3U;
+    else if (frame_length <= 1023U) bin = 4U;
+    else bin = 5U;
+    rx_census_increment(&census->frame_length_bins[bin]);
+
+    uint16_t ethertype = 0U;
+    if (frame_length >= RW_STA_ETH_MIN_FRAME_SIZE) {
+        ethertype = (uint16_t)(((uint16_t)packet[20U] << 8) | packet[21U]);
+        (void)rx_census_record_ethertype(census, ethertype);
+        if (ethertype == 0x0806U) {
+            rx_census_increment(&census->arp_frames);
+            if (census->has_arp_frame == 0U) {
+                census->minimum_arp_frame_length = (uint16_t)frame_length;
+                census->maximum_arp_frame_length = (uint16_t)frame_length;
+                census->has_arp_frame = 1U;
+            } else {
+                if (frame_length < census->minimum_arp_frame_length)
+                    census->minimum_arp_frame_length = (uint16_t)frame_length;
+                if (frame_length > census->maximum_arp_frame_length)
+                    census->maximum_arp_frame_length = (uint16_t)frame_length;
+            }
+            if (frame_length < RW_STA_ETH_MIN_WIRE_FRAME_NO_FCS_SIZE)
+                rx_census_increment(&census->arp_frames_under_60_bytes);
+        }
+    }
+
+    /* The usual host-side Ethernet representation omits the 4-byte FCS, so
+     * frames below 60 bytes are counted and dropped as runts. FCS handling
+     * by this module still needs hardware confirmation. */
+    if (frame_length < RW_STA_ETH_MIN_WIRE_FRAME_NO_FCS_SIZE) {
+        rx_census_increment(&census->runt_frames);
+        return RW_OK;
+    }
+
+    *frame_usable = 1U;
     return RW_OK;
+}
+
+void Rw_RxCensusRecordCallback(RwRxCensus *census, uint32_t event_id)
+{
+    if (census == NULL) return;
+    rx_census_increment(&census->callback_events_total);
+    if (event_id == RW_WLAN_EVENT_CONNECT)
+        rx_census_increment(&census->callback_event_1);
+    else if (event_id == RW_WLAN_EVENT_CONNECT_FAIL)
+        rx_census_increment(&census->callback_event_2);
+    else if (event_id == RW_WLAN_EVENT_DISCONNECT)
+        rx_census_increment(&census->callback_event_3);
+    else
+        rx_census_increment(&census->callback_event_other);
 }
 
 void Rw_SecureClear(void *buffer, size_t length)

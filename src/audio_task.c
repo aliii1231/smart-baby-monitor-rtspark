@@ -18,6 +18,13 @@
 #define AUDIO_WINDOW_TICKS     pdMS_TO_TICKS(1000U)
 #define AUDIO_SETTLE_TICKS     pdMS_TO_TICKS(500U)
 
+static volatile uint32_t dropped_stats_records;
+
+uint32_t AudioTask_DroppedStats(void)
+{
+    return dropped_stats_records;
+}
+
 #ifndef AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
 #define AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH 0
 #endif
@@ -63,6 +70,7 @@ static BaseType_t QueueStats(QueueHandle_t queue, AudioState state,
 {
     AudioStatsRecord record = {0};
     record.state = state;
+    record.timestamp_ticks = xTaskGetTickCount();
     if (failure != NULL)
     {
         record.fault_reg = failure->reg;
@@ -88,7 +96,10 @@ static BaseType_t QueueStats(QueueHandle_t queue, AudioState state,
     record.heap_free = (uint32_t)xPortGetFreeHeapSize();
     record.heap_min = (uint32_t)xPortGetMinimumEverFreeHeapSize();
     record.stack_high_water = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
-    return xQueueSend(queue, &record, 0U);
+    BaseType_t result = xQueueSend(queue, &record, 0U);
+    if (result != pdPASS && dropped_stats_records != UINT32_MAX)
+        ++dropped_stats_records;
+    return result;
 }
 
 void AudioTask(void *argument)
@@ -151,11 +162,15 @@ void AudioTask(void *argument)
     uint32_t half_base = AudioCapture_GetHalfCount();
     uint32_t full_base = AudioCapture_GetFullCount();
     uint32_t overrun_total = 0U;
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+    uint32_t wav_last_half_callbacks = 0U;
+    uint32_t wav_last_full_callbacks = 0U;
+#endif
 
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
     if ((state == AUDIO_STATE_READY) || (state == AUDIO_STATE_WARNING))
     {
-        AudioWav_Init();
+        AudioWav_Init(context->wav_consumer_task);
     }
 #endif
 
@@ -172,19 +187,47 @@ void AudioTask(void *argument)
 
         if ((state == AUDIO_STATE_READY) || (state == AUDIO_STATE_WARNING))
         {
-#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
-            if ((AudioWav_PollButtonPress() != 0U) &&
-                (AudioWav_IsBusy() == 0U))
-            {
-                AudioWav_Start();
-            }
-#endif
             if (AudioCapture_HasError() != 0U)
             {
                 state = AUDIO_STATE_FAULT;
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+                if (AudioWav_IsRecording() != 0U)
+                {
+                    AudioWav_Abort(AUDIO_STREAM_ABORT_DMA_OVERRUN);
+                }
+#endif
             }
             else
             {
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+                if (AudioWav_IsRecording() != 0U)
+                {
+                    const uint32_t half_now = AudioCapture_GetHalfCount();
+                    const uint32_t full_now = AudioCapture_GetFullCount();
+                    const uint32_t half_delta =
+                        half_now - wav_last_half_callbacks;
+                    const uint32_t full_delta =
+                        full_now - wav_last_full_callbacks;
+                    const uint32_t callback_delta = half_delta + full_delta;
+                    if (callback_delta > 1U)
+                    {
+                        AudioWav_Abort(AUDIO_STREAM_ABORT_MISSING_BLOCK);
+                    }
+                    else if (callback_delta == 1U)
+                    {
+                        const uint8_t half_index =
+                            (half_delta == 1U) ? 0U : 1U;
+                        if (AudioWav_AppendHalf(
+                                AudioCapture_GetHalf(half_index)) == 0U)
+                        {
+                            (void)App_LogMessage(
+                                "WAV capture aborted: block enqueue/validation failure");
+                        }
+                    }
+                    wav_last_half_callbacks = half_now;
+                    wav_last_full_callbacks = full_now;
+                }
+#endif
                 if ((notifications & (AUDIO_NOTIFY_HALF | AUDIO_NOTIFY_FULL)) ==
                     (AUDIO_NOTIFY_HALF | AUDIO_NOTIFY_FULL))
                 {
@@ -192,7 +235,7 @@ void AudioTask(void *argument)
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
                     if (AudioWav_IsRecording() != 0U)
                     {
-                        AudioWav_Abort();
+                        AudioWav_Abort(AUDIO_STREAM_ABORT_DMA_OVERRUN);
                         (void)App_LogMessage("WAV capture aborted: DMA overrun");
                     }
 #endif
@@ -202,13 +245,6 @@ void AudioTask(void *argument)
                 {
                     const uint8_t half_index =
                         ((notifications & AUDIO_NOTIFY_HALF) != 0U) ? 0U : 1U;
-#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
-                    const int16_t *half_samples = AudioCapture_GetHalf(half_index);
-                    if (AudioWav_IsRecording() != 0U)
-                    {
-                        (void)AudioWav_AppendHalf(half_samples);
-                    }
-#endif
                     const TickType_t now = xTaskGetTickCount();
                     uint8_t started_window_now = 0U;
                     if ((feature_window_started == 0U) &&
@@ -244,15 +280,22 @@ void AudioTask(void *argument)
         }
 
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
-        if (AudioWav_QueuePending() != 0U)
+        if (((state == AUDIO_STATE_READY) ||
+             (state == AUDIO_STATE_WARNING)) &&
+            (AudioWav_PollButtonPress() != 0U) &&
+            (AudioWav_IsBusy() == 0U))
         {
-            AudioWavClip clip;
-            if ((AudioWav_GetClip(&clip) != 0U) &&
-                (xQueueSend(context->wav_queue, &clip, 0U) == pdPASS))
+            if (AudioWav_Start() == 0U)
             {
-                AudioWav_MarkQueued();
+                (void)App_LogMessage("WAV capture start failed");
+            }
+            else
+            {
+                wav_last_half_callbacks = AudioCapture_GetHalfCount();
+                wav_last_full_callbacks = AudioCapture_GetFullCount();
             }
         }
+        AudioWav_CheckTimeout(xTaskGetTickCount());
 #endif
 
         const TickType_t now = xTaskGetTickCount();

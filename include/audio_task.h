@@ -3,6 +3,9 @@
 
 #include "FreeRTOS.h"
 #include "queue.h"
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+#include "task.h"
+#endif
 
 #include <stdint.h>
 
@@ -19,13 +22,14 @@ typedef struct
     QueueHandle_t stats_queue;
     QueueHandle_t verify_queue;
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
-    QueueHandle_t wav_queue;
+    TaskHandle_t wav_consumer_task;
 #endif
 } AudioTaskContext;
 
 typedef struct
 {
     AudioState state;
+    TickType_t timestamp_ticks;
     uint8_t fault_reg;
     uint8_t fault_expected;
     uint8_t fault_actual;
@@ -49,5 +53,6 @@ typedef struct
 
 void AudioTask(void *argument);
 const char *AudioStateName(AudioState state);
+uint32_t AudioTask_DroppedStats(void);
 
 #endif

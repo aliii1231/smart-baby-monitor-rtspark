@@ -17,7 +17,15 @@
 #define RW_CMD_JOIN_MAX_SSID_LENGTH 32U
 #define RW_CMD_JOIN_VALUE_SIZE (RW_CMD_JOIN_INFO_SIZE + RW_CMD_JOIN_PASSWORD_CAPACITY)
 #define RW_WIFI_SCAN_MAX_APS 16U
-#define RW_STA_ETH_MAX_FRAME_SIZE (RW_PACKET_SIZE - 8U)
+#define RW_STA_ETH_ENVELOPE_SIZE 8U
+#define RW_STA_ETH_MIN_FRAME_SIZE 14U
+#define RW_STA_ETH_MIN_WIRE_FRAME_NO_FCS_SIZE 60U
+#define RW_STA_ETH_MAX_FRAME_SIZE (RW_PACKET_SIZE - RW_STA_ETH_ENVELOPE_SIZE)
+#define RW_ARP_IPV4_FRAME_LENGTH 42U
+#define RW_ARP_MIN_ETHERNET_FRAME_LENGTH 60U
+#define RW_ARP_REPLY_TIMEOUT_MS 2000U
+#define RW_RX_CENSUS_ETHERTYPE_CAPACITY 8U
+#define RW_RX_CENSUS_LENGTH_BIN_COUNT 6U
 #define RW_CALLBACK_TRACE_CAPACITY 8U
 #define RW007_POST_DISCONNECT_WINDOW_MS 5000U
 #define RW007_POST_DISCONNECT_MAX_EXCHANGES 32U
@@ -44,6 +52,12 @@ enum {
     RW_WLAN_EVENT_DISCONNECT = 3U,
     RW_WLAN_EVENT_SCAN_REPORT = 9U,
     RW_WLAN_EVENT_SCAN_DONE = 10U
+};
+enum {
+    RW_RX_CENSUS_BAD_NONE = 0U,
+    RW_RX_CENSUS_BAD_PADDING = 1U,
+    RW_RX_CENSUS_BAD_FRAME_OVERSIZE = 2U,
+    RW_RX_CENSUS_BAD_PACKET_OVERSIZE = 3U
 };
 typedef enum {
     RW_OK, RW_BUS_BUSY, RW_TIMEOUT, RW_IO_ERROR, RW_BAD_HEADER,
@@ -138,6 +152,11 @@ typedef struct {
     uint32_t first_disconnect_after_ack_ms;
 } RwJoinAttempt;
 typedef struct {
+    uint32_t retry_at_ms;
+    uint8_t failures;
+    uint8_t armed;
+} RwReconnectPolicy;
+typedef struct {
     uint8_t ssid[RW_CMD_JOIN_MAX_SSID_LENGTH];
     uint8_t ssid_length;
     uint8_t bssid[6];
@@ -199,6 +218,54 @@ typedef struct {
     uint8_t complete;
     RwAccessPoint aps[RW_WIFI_SCAN_MAX_APS];
 } RwScanSummary;
+/* Passive, HAL-free counters. Ethernet frame count includes well-formed
+ * runt envelopes; runt_frames are counted and dropped by the caller. */
+typedef struct {
+    uint16_t ethertype;
+    uint32_t count;
+} RwRxCensusEthertype;
+typedef struct {
+    uint32_t ethernet_frames;
+    uint32_t runt_frames;
+    uint32_t non_multiple_of_four_frame_lengths;
+    uint32_t arp_frames;
+    uint32_t arp_frames_under_60_bytes;
+    uint16_t minimum_arp_frame_length;
+    uint16_t maximum_arp_frame_length;
+    uint32_t frames_exactly_42_bytes;
+    uint32_t frames_exactly_60_bytes;
+    uint32_t padding_inconsistencies;
+    uint32_t padded_frames;
+    uint32_t padding_bytes;
+    uint32_t total_frame_bytes;
+    uint16_t minimum_frame_length;
+    uint16_t maximum_frame_length;
+    uint32_t frame_length_bins[RW_RX_CENSUS_LENGTH_BIN_COUNT];
+    RwRxCensusEthertype ethertypes[RW_RX_CENSUS_ETHERTYPE_CAPACITY];
+    uint32_t untracked_ethertype_frames;
+    uint32_t callback_events_total;
+    uint32_t callback_event_1;
+    uint32_t callback_event_2;
+    uint32_t callback_event_3;
+    uint32_t callback_event_other;
+    uint32_t rx_packets_without_irq;
+    uint32_t oversized_frames;
+    uint32_t oversized_packets;
+    uint32_t first_bad_rx_length;
+    uint32_t first_bad_advertised_length;
+    uint8_t first_bad_reason;
+    uint8_t ethertype_count;
+    uint8_t has_frame;
+    uint8_t has_arp_frame;
+    uint8_t entry_probe_claimed;
+} RwRxCensus;
+/* HAL-free one-shot state for the opt-in ARP diagnostic. */
+typedef struct {
+    uint8_t attempted;
+    uint8_t wait_active;
+    uint8_t reply_matched;
+    uint32_t start_tick;
+} RwArpProbe;
 typedef struct {
     uint16_t length;
     uint8_t ready, pending;
@@ -302,6 +369,11 @@ RwStatus Rw_CallbackTraceAppendForAttempt(
 RwStatus Rw_FormatCallbackTrace(char *out, size_t capacity,
                                 const RwCallbackTraceRecord *record);
 RwStatus Rw_ClaimJoinAttempt(uint8_t *attempted, RwWifiState state);
+void Rw_ReconnectPolicyReset(RwReconnectPolicy *policy);
+uint32_t Rw_ReconnectPolicySchedule(RwReconnectPolicy *policy,
+                                    uint32_t now_ms);
+uint8_t Rw_ReconnectPolicyTakeDue(RwReconnectPolicy *policy,
+                                  uint32_t now_ms);
 RwStatus Rw_JoinAttemptBegin(RwJoinAttempt *attempt, uint32_t attempt_id,
                              uint32_t timeout_ms);
 RwStatus Rw_JoinAttemptAck(RwJoinAttempt *attempt, RwWifiState *state,
@@ -339,8 +411,67 @@ RwStatus Rw_FormatApSelectionDiagnostic(char *out, size_t capacity,
                                         uint8_t match_count,
                                         const RwAccessPoint *candidate);
 uint8_t Rw_ScanDrainBudget(uint8_t advertised_pending);
+RwStatus Rw_EncodeStationEthernet(uint8_t *packet, size_t packet_capacity,
+                                 const uint8_t *frame, size_t frame_length,
+                                 size_t *packet_length);
+RwStatus Rw_DecodeStationEthernet(const uint8_t *packet, size_t packet_length,
+                                 uint8_t *frame, size_t frame_capacity,
+                                 size_t *frame_length);
+uint8_t Rw_IsValidUnicastMac(const uint8_t mac[6]);
+RwStatus Rw_BuildArpRequest(uint8_t *frame, size_t frame_capacity,
+                            const uint8_t station_mac[6],
+                            const uint8_t station_ipv4[4],
+                            const uint8_t gateway_ipv4[4],
+                            size_t *frame_length);
+/* Builds a single RFC 5227-form ARP Probe: SPA=0, THA=0, TPA=target. */
+RwStatus Rw_BuildArpProbe(uint8_t *frame, size_t frame_capacity,
+                          const uint8_t station_mac[6],
+                          const uint8_t target_ipv4[4],
+                          size_t *frame_length);
+/* Validates a complete station Ethernet envelope and its possible zero
+ * four-byte tail. A valid 42-byte ARP frame is accepted without padding. */
+RwStatus Rw_MatchArpReplyPacket(const uint8_t *packet, size_t packet_length,
+                               const uint8_t station_mac[6],
+                               const uint8_t station_ipv4[4],
+                               const uint8_t gateway_ipv4[4],
+                               uint8_t *matched, uint16_t *frame_length,
+                               uint16_t *ethertype);
+/* Matches an ARP reply from target_ipv4 to an RFC 5227 probe (TPA=0.0.0.0).
+ * Does not authenticate the sender beyond checking IP and ARP/Ethernet fields. */
+RwStatus Rw_MatchArpProbeReplyPacket(const uint8_t *packet,
+                                    size_t packet_length,
+                                    const uint8_t station_mac[6],
+                                    const uint8_t target_ipv4[4],
+                                    uint8_t *matched,
+                                    uint16_t *frame_length,
+                                    uint16_t *ethertype);
+/* Validates a receive-only preflight header. SRDY is checked separately by
+ * Rw_Exchange when a nonempty host payload is actually transferred. */
+RwStatus Rw_StationPreflightHeader(const uint8_t phase4_header[16],
+                                  uint16_t expected_sequence,
+                                  uint8_t *slave_rx_buffers);
+RwStatus Rw_ArpProbeClaim(RwArpProbe *probe);
+RwStatus Rw_ArpProbeStartWait(RwArpProbe *probe, uint32_t now_tick);
+void Rw_ArpProbeStopWait(RwArpProbe *probe);
+void Rw_ArpProbeRecordMatch(RwArpProbe *probe);
+uint8_t Rw_ArpProbeExpired(const RwArpProbe *probe, uint32_t now_tick,
+                           uint32_t timeout_ms);
 RwStatus Rw_ParseStationEthernet(const uint8_t *packet, size_t length,
                                 size_t *frame_length);
+void Rw_RxCensusReset(RwRxCensus *census);
+/* Claims the single census-entry empty read. Returns 1 once after reset. */
+uint8_t Rw_RxCensusClaimEntryProbe(RwRxCensus *census);
+/* Counts a non-empty receive packet only when no PG11 IRQ edge was observed
+ * during that exchange. */
+void Rw_RxCensusRecordExchange(RwRxCensus *census, uint32_t irq_before,
+                              uint32_t irq_after, uint16_t received_length);
+/* Accepts exact envelope+frame length or four-byte-rounded length with zero
+ * padding. A valid envelope carrying fewer than 60 bytes (assuming RX strips
+ * Ethernet FCS) is counted as a runt and returns RW_OK with frame_usable=0;
+ * malformed framing fails. */
+RwStatus Rw_RxCensusObserve(RwRxCensus *census, const uint8_t *packet,
+                            size_t packet_length, uint8_t *frame_usable);
+void Rw_RxCensusRecordCallback(RwRxCensus *census, uint32_t event_id);
 void Rw_SecureClear(void *buffer, size_t length);
 RwStatus Rw_FormatJoinStatus(char *out, size_t capacity, RwWifiState state,
                             RwStatus status);

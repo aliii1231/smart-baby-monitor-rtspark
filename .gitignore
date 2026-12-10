@@ -16,8 +16,23 @@ logs/
 # Local RW007 JOIN credentials (copy from include/wifi_credentials.example.h).
 /include/wifi_credentials.h
 
+# Local RW007 one-shot ARP diagnostic IPv4 settings.
+/include/rw007_arp_diag_config.h
+
+# Local TCP test server IPv4 setting.
+/include/rw007_tcp_test_config.h
+/include/network_event_config.h
+
 # PC machine-learning environment and Python bytecode.
 .venv-ml/
 .venv-cnn/
+.venv-cry/
 __pycache__/
 *.pyc
+
+# Local pretrained model weights and generated development evaluation output.
+/models/
+/reports/pretrained_cry_dev/
+
+# Local debug capture archive.
+/audio-crc-debug.zip

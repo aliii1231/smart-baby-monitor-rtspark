@@ -572,6 +572,92 @@ static void test_join_attempt_claim_is_one_shot(void)
     TEST_ASSERT_EQUAL_UINT(1U,attempted);
     TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ClaimJoinAttempt(&attempted,
                                                RW_WIFI_STATE_STATION));
+    attempted=0U; /* The owner resets this only after closing the old attempt. */
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ClaimJoinAttempt(&attempted,
+                                               RW_WIFI_STATE_DISCONNECTED));
+    TEST_ASSERT_EQUAL_UINT(1U,attempted);
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ClaimJoinAttempt(&attempted,
+                                               RW_WIFI_STATE_DISCONNECTED));
+}
+
+static void test_reconnect_policy_backoff_is_bounded_and_wrap_safe(void)
+{
+    static const uint32_t expected[] = {
+        1000U, 2000U, 4000U, 8000U, 16000U, 30000U, 30000U
+    };
+    RwReconnectPolicy policy={0};
+    uint32_t now=100U;
+    for (size_t i=0U; i<sizeof(expected)/sizeof(expected[0]); ++i) {
+        uint32_t delay=Rw_ReconnectPolicySchedule(&policy,now);
+        TEST_ASSERT_EQUAL_UINT32(expected[i],delay);
+        TEST_ASSERT_EQUAL_UINT32(delay,
+            Rw_ReconnectPolicySchedule(&policy,now));
+        TEST_ASSERT_EQUAL_UINT8(0U,
+            Rw_ReconnectPolicyTakeDue(&policy,now+delay-1U));
+        TEST_ASSERT_EQUAL_UINT8(1U,
+            Rw_ReconnectPolicyTakeDue(&policy,now+delay));
+        now+=delay;
+    }
+    Rw_ReconnectPolicyReset(&policy);
+    TEST_ASSERT_EQUAL_UINT32(1000U,
+        Rw_ReconnectPolicySchedule(&policy,UINT32_MAX-500U));
+    TEST_ASSERT_EQUAL_UINT8(0U,
+        Rw_ReconnectPolicyTakeDue(&policy,498U));
+    TEST_ASSERT_EQUAL_UINT8(1U,
+        Rw_ReconnectPolicyTakeDue(&policy,499U));
+}
+
+static void test_disconnect_closes_old_attempt_and_second_join_recovers(void)
+{
+    RwReconnectPolicy policy={0};
+    RwJoinAttempt attempt={0};
+    RwWifiState state=RW_WIFI_STATE_STATION;
+    RwCallbackDecision decision;
+    RwCallback connect={.kind=RW_CALLBACK_CONNECTED,.remote_result=0U};
+    RwCallback disconnect={.kind=RW_CALLBACK_DISCONNECTED};
+    uint8_t attempted=0U;
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ClaimJoinAttempt(&attempted,state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,1U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,100U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                200U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                300U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_DISCONNECTED,state);
+    TEST_ASSERT_TRUE(attempt.connected);
+
+    Rw_JoinAttemptClose(&attempt);
+    attempted=0U;
+    TEST_ASSERT_EQUAL_UINT32(1000U,
+        Rw_ReconnectPolicySchedule(&policy,300U));
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_WifiApplyCallback(&state,&connect));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_DISCONNECTED,state);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ClaimJoinAttempt(&attempted,state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,2U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,1400U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                1500U,&decision));
+    TEST_ASSERT_EQUAL(RW_CALLBACK_DECISION_ACCEPTED,decision);
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
+    Rw_ReconnectPolicyReset(&policy);
+    TEST_ASSERT_EQUAL_UINT8(0U,policy.armed);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&disconnect,
+                                                1600U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_DISCONNECTED,state);
+    Rw_JoinAttemptClose(&attempt);
+    attempted=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ClaimJoinAttempt(&attempted,state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_WifiBeginAssociation(&state));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptBegin(&attempt,3U,15000U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptAck(&attempt,&state,RW_OK,1800U));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_JoinAttemptApply(&attempt,&state,&connect,
+                                                1900U,&decision));
+    TEST_ASSERT_EQUAL(RW_WIFI_STATE_CONNECTED,state);
 }
 
 static void test_callback_trace_includes_attempt_id_and_provisional_decision(void)
@@ -1118,8 +1204,9 @@ static void test_station_ethernet_packet_bounds_and_safe_drop_length(void)
     TEST_ASSERT_EQUAL_UINT(0U,frame_length);
     memset(packet,0,sizeof(packet));
     packet[4]=RW_DATA_TYPE_STA_ETH;
-    TEST_ASSERT_EQUAL(RW_BAD_PACKET,
+    TEST_ASSERT_EQUAL(RW_OK,
         Rw_ParseStationEthernet(packet,8U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
     packet[0]=1U; packet[4]=RW_DATA_TYPE_RESPONSE;
     TEST_ASSERT_EQUAL(RW_UNEXPECTED,
         Rw_ParseStationEthernet(packet,9U,&frame_length));
@@ -1127,6 +1214,769 @@ static void test_station_ethernet_packet_bounds_and_safe_drop_length(void)
     TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
         Rw_ParseStationEthernet(packet,1537U,&frame_length));
 }
+static void test_station_ethernet_rx_accepts_only_consistent_padding(void)
+{
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    size_t frame_length=0U;
+    packet[0]=42U; packet[4]=RW_DATA_TYPE_STA_ETH;
+
+    /* Exact frame length and the protocol's zero-padded transfer are both
+     * valid receive envelopes; the caller counts and drops the short frame. */
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseStationEthernet(packet,50U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(42U,frame_length);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ParseStationEthernet(packet,52U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(42U,frame_length);
+
+    packet[51]=1U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_ParseStationEthernet(packet,52U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    packet[51]=0U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_ParseStationEthernet(packet,51U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+}
+static void test_station_ethernet_encode_golden_envelope_and_padding(void)
+{
+    static const uint8_t frame[15]={
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,
+        0x08,0x09,0x0A,0x0B,0x0C,0x0D,0x0E
+    };
+    static const uint8_t expected_envelope[8]={
+        15U,0U,0U,0U, 1U,0U,0U,0U
+    };
+    uint8_t packet[24];
+    size_t packet_length=999U;
+    memset(packet,0xA5,sizeof(packet));
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(packet,sizeof(packet),
+        frame,sizeof(frame),&packet_length));
+    TEST_ASSERT_EQUAL_UINT(23U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected_envelope,packet,
+                                  sizeof(expected_envelope));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(frame,packet+RW_STA_ETH_ENVELOPE_SIZE,
+                                  sizeof(frame));
+    TEST_ASSERT_EQUAL_HEX8(0U,packet[23]); /* Rounded transfer tail. */
+}
+static void test_station_ethernet_encode_accepts_maximum_frame(void)
+{
+    uint8_t frame[RW_STA_ETH_MAX_FRAME_SIZE];
+    uint8_t packet[RW_PACKET_SIZE];
+    size_t packet_length=0U;
+    memset(frame,0x3C,sizeof(frame));
+    memset(packet,0xA5,sizeof(packet));
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(packet,sizeof(packet),
+        frame,sizeof(frame),&packet_length));
+    TEST_ASSERT_EQUAL_UINT(RW_PACKET_SIZE,packet_length);
+    TEST_ASSERT_EQUAL_HEX8(0xF0,packet[0]); /* 1520, little-endian. */
+    TEST_ASSERT_EQUAL_HEX8(0x05,packet[1]);
+    TEST_ASSERT_EQUAL_HEX8(0U,packet[2]);
+    TEST_ASSERT_EQUAL_HEX8(0U,packet[3]);
+    TEST_ASSERT_EQUAL_HEX8(RW_DATA_TYPE_STA_ETH,packet[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x3C,packet[RW_PACKET_SIZE-1U]);
+}
+static void test_station_ethernet_encode_rejects_bad_lengths_and_capacity(void)
+{
+    uint8_t frame[RW_STA_ETH_MAX_FRAME_SIZE+1U]={0};
+    uint8_t packet[RW_PACKET_SIZE];
+    uint8_t before[RW_PACKET_SIZE];
+    size_t packet_length=999U;
+    memset(packet,0xA5,sizeof(packet));
+    memcpy(before,packet,sizeof(packet));
+
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_EncodeStationEthernet(packet,
+        sizeof(packet),frame,RW_STA_ETH_MIN_FRAME_SIZE-1U,&packet_length));
+    TEST_ASSERT_EQUAL_UINT(0U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before,packet,sizeof(packet));
+
+    packet_length=999U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_EncodeStationEthernet(packet,
+        sizeof(packet),frame,sizeof(frame),&packet_length));
+    TEST_ASSERT_EQUAL_UINT(0U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before,packet,sizeof(packet));
+
+    packet_length=999U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_EncodeStationEthernet(packet,
+        sizeof(packet),frame,SIZE_MAX,&packet_length));
+    TEST_ASSERT_EQUAL_UINT(0U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before,packet,sizeof(packet));
+
+    packet_length=999U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_EncodeStationEthernet(packet,23U,
+        frame,RW_STA_ETH_MIN_FRAME_SIZE+1U,&packet_length));
+    TEST_ASSERT_EQUAL_UINT(0U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before,packet,sizeof(packet));
+}
+static void test_station_ethernet_decode_valid_frame_exact_capacity(void)
+{
+    static const uint8_t packet[22]={
+        14U,0U,0U,0U, 1U,0U,0U,0U,
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,
+        0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D
+    };
+    uint8_t frame[14]={0};
+    size_t frame_length=999U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_DecodeStationEthernet(packet,sizeof(packet),
+        frame,sizeof(frame),&frame_length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(frame),frame_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(packet+RW_STA_ETH_ENVELOPE_SIZE,frame,
+                                  sizeof(frame));
+}
+static void test_station_ethernet_decode_supports_in_place_frame_view(void)
+{
+    uint8_t packet[22]={
+        14U,0U,0U,0U, 1U,0U,0U,0U,
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,
+        0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D
+    };
+    const uint8_t expected[14]={
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,
+        0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D
+    };
+    size_t frame_length=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_DecodeStationEthernet(packet,sizeof(packet),
+        packet+RW_STA_ETH_ENVELOPE_SIZE,RW_STA_ETH_MIN_FRAME_SIZE,
+        &frame_length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(expected),frame_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,
+        packet+RW_STA_ETH_ENVELOPE_SIZE,sizeof(expected));
+}
+static void test_station_ethernet_decode_rejects_small_buffer_without_copy(void)
+{
+    static const uint8_t packet[22]={
+        14U,0U,0U,0U, 1U,0U,0U,0U,
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,
+        0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D
+    };
+    uint8_t guarded[16];
+    size_t frame_length=999U;
+    memset(guarded,0xA5,sizeof(guarded));
+    TEST_ASSERT_EQUAL(RW_RX_TOO_SMALL,Rw_DecodeStationEthernet(packet,
+        sizeof(packet),guarded+1U,13U,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    for (size_t i=0U;i<sizeof(guarded);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xA5,guarded[i]);
+}
+static void test_station_ethernet_decode_rejects_bad_envelopes_without_copy(void)
+{
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    uint8_t guarded[RW_STA_ETH_MAX_FRAME_SIZE+2U];
+    size_t frame_length=999U;
+    packet[0]=14U;
+    packet[4]=RW_DATA_TYPE_RESPONSE;
+    memset(guarded,0xC7,sizeof(guarded));
+
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_DecodeStationEthernet(packet,22U,
+        guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    TEST_ASSERT_EQUAL_HEX8(0xC7,guarded[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xC7,guarded[sizeof(guarded)-1U]);
+
+    packet[4]=RW_DATA_TYPE_STA_ETH;
+    packet[0]=15U; /* Declared payload no longer matches the 14 actual bytes. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_DecodeStationEthernet(packet,22U,
+        guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+
+    packet[0]=(uint8_t)(RW_STA_ETH_MIN_FRAME_SIZE-1U);
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_DecodeStationEthernet(packet,21U,
+        guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+
+    packet[0]=0xF1U; packet[1]=0x05U; /* 1521 exceeds the protocol maximum. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_DecodeStationEthernet(packet,
+        sizeof(packet),guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    for (size_t i=0U;i<sizeof(guarded);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xC7,guarded[i]);
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_DecodeStationEthernet(packet,7U,
+        guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_DecodeStationEthernet(packet,
+        RW_PACKET_SIZE+1U,guarded+1U,RW_STA_ETH_MAX_FRAME_SIZE,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    for (size_t i=0U;i<sizeof(guarded);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xC7,guarded[i]);
+}
+static void test_station_ethernet_codec_all_lengths_padding_and_capacities(void)
+{
+    uint8_t frame[RW_STA_ETH_MAX_FRAME_SIZE];
+    uint8_t packet[RW_PACKET_SIZE];
+    uint8_t decoded[RW_STA_ETH_MAX_FRAME_SIZE];
+    uint8_t canary[RW_PACKET_SIZE];
+    uint16_t padding_residue_coverage[4]={0U};
+    size_t packet_length=0U, decoded_length=0U;
+    for (size_t n=RW_STA_ETH_MIN_FRAME_SIZE;
+         n<=RW_STA_ETH_MAX_FRAME_SIZE;++n) {
+        for (size_t i=0U;i<n;++i) frame[i]=(uint8_t)(i*17U+n);
+        frame[12]=0x08U; frame[13]=0x00U;
+        const size_t exact=RW_STA_ETH_ENVELOPE_SIZE+n;
+        const size_t padded=(exact+3U)&~(size_t)3U;
+        ++padding_residue_coverage[exact&3U];
+        memset(packet,0xA5,sizeof(packet));
+        packet_length=999U;
+        TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(packet,padded,frame,
+                                                         n,&packet_length));
+        TEST_ASSERT_EQUAL_UINT(exact,packet_length);
+        /* Independent little-endian envelope expectations. */
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)n,packet[0]);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)(n>>8),packet[1]);
+        TEST_ASSERT_EQUAL_UINT8(0U,packet[2]);
+        TEST_ASSERT_EQUAL_UINT8(0U,packet[3]);
+        TEST_ASSERT_EQUAL_UINT8(1U,packet[4]);
+        TEST_ASSERT_EQUAL_UINT8(0U,packet[5]);
+        TEST_ASSERT_EQUAL_UINT8(0U,packet[6]);
+        TEST_ASSERT_EQUAL_UINT8(0U,packet[7]);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(frame,packet+8U,n);
+        for (size_t i=exact;i<padded;++i) TEST_ASSERT_EQUAL_UINT8(0U,packet[i]);
+
+        memset(decoded,0xC3,sizeof(decoded)); decoded_length=0U;
+        TEST_ASSERT_EQUAL(RW_OK,Rw_DecodeStationEthernet(packet,exact,decoded,n,
+                                                         &decoded_length));
+        TEST_ASSERT_EQUAL_UINT(n,decoded_length);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(frame,decoded,n);
+
+        memset(canary,0x5A,sizeof(canary)); packet_length=777U;
+        TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+            Rw_EncodeStationEthernet(canary,padded-1U,frame,n,&packet_length));
+        TEST_ASSERT_EQUAL_UINT(0U,packet_length);
+        for (size_t i=0U;i<sizeof(canary);++i)
+            TEST_ASSERT_EQUAL_HEX8(0x5A,canary[i]);
+
+        memset(decoded,0xD7,sizeof(decoded)); decoded_length=777U;
+        TEST_ASSERT_EQUAL(RW_RX_TOO_SMALL,
+            Rw_DecodeStationEthernet(packet,exact,decoded,n-1U,&decoded_length));
+        TEST_ASSERT_EQUAL_UINT(0U,decoded_length);
+        TEST_ASSERT_EQUAL_HEX8(0xD7,decoded[0]);
+        TEST_ASSERT_EQUAL_HEX8(0xD7,decoded[n-1U]);
+    }
+    for (size_t residue=0U;residue<4U;++residue)
+        TEST_ASSERT_TRUE(padding_residue_coverage[residue] != 0U);
+}
+
+static void test_station_ethernet_codec_supports_overlapping_buffers(void)
+{
+    static const uint8_t expected[15]={
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,
+        0x08,0x09,0x0A,0x0B,0x08,0x00,0x0E
+    };
+    uint8_t buffer[40]={0};
+    size_t packet_length=0U, frame_length=0U;
+    memcpy(buffer+10U,expected,sizeof(expected));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(buffer,sizeof(buffer),
+        buffer+10U,sizeof(expected),&packet_length));
+    TEST_ASSERT_EQUAL_UINT(23U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,buffer+8U,sizeof(expected));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_DecodeStationEthernet(buffer,packet_length,
+        buffer+4U,sizeof(expected),&frame_length));
+    TEST_ASSERT_EQUAL_UINT(sizeof(expected),frame_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,buffer+4U,sizeof(expected));
+}
+
+static void test_arp_request_matches_fixed_rfc826_ethernet_fixture(void)
+{
+    /* Independently laid out Ethernet/IPv4 ARP request. The ARP payload has no
+     * checksum; Ethernet padding extends the 42-byte protocol frame to 60. */
+    static const uint8_t mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t local_ip[4]={192,168,1,20};
+    static const uint8_t gateway_ip[4]={192,168,1,1};
+    static const uint8_t expected[60]={
+        0xFF,0xFF,0xFF,0xFF,0xFF,0xFF, 0x02,0x11,0x22,0x33,0x44,0x55,
+        0x08,0x06, 0x00,0x01, 0x08,0x00, 0x06,0x04, 0x00,0x01,
+        0x02,0x11,0x22,0x33,0x44,0x55, 192,168,1,20,
+        0,0,0,0,0,0, 192,168,1,1,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    };
+    uint8_t frame[60];
+    uint8_t envelope[68];
+    uint8_t canary[60];
+    size_t frame_length=0U, envelope_length=0U;
+    memset(frame,0xA5,sizeof(frame));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_BuildArpRequest(frame,sizeof(frame),mac,
+        local_ip,gateway_ip,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(60U,frame_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,frame,sizeof(expected));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(envelope,
+        sizeof(envelope),frame,frame_length,&envelope_length));
+    TEST_ASSERT_EQUAL_UINT(68U,envelope_length);
+    TEST_ASSERT_EQUAL_UINT8(60U,envelope[0]);
+    TEST_ASSERT_EQUAL_UINT8(RW_DATA_TYPE_STA_ETH,envelope[4]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,envelope+8U,sizeof(expected));
+
+    memset(canary,0xC3,sizeof(canary));
+    frame_length=77U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_BuildArpRequest(canary,
+        RW_ARP_MIN_ETHERNET_FRAME_LENGTH-1U,mac,local_ip,gateway_ip,
+        &frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    for(size_t i=0U;i<sizeof(canary);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xC3,canary[i]);
+}
+
+static void test_arp_mac_validation_and_bad_configuration(void)
+{
+    static const uint8_t valid[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t zero[6]={0,0,0,0,0,0};
+    static const uint8_t broadcast[6]={0xFF,0xFF,0xFF,0xFF,0xFF,0xFF};
+    static const uint8_t multicast[6]={0x01,0,0x5E,0,0,1};
+    static const uint8_t local_ip[4]={192,168,1,20};
+    static const uint8_t gateway_ip[4]={192,168,1,1};
+    uint8_t frame[60];
+    size_t length=0U;
+    TEST_ASSERT_EQUAL_UINT8(1U,Rw_IsValidUnicastMac(valid));
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_IsValidUnicastMac(zero));
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_IsValidUnicastMac(broadcast));
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_IsValidUnicastMac(multicast));
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_BuildArpRequest(frame,sizeof(frame),
+        multicast,local_ip,gateway_ip,&length));
+    TEST_ASSERT_EQUAL_UINT(0U,length);
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_BuildArpRequest(frame,sizeof(frame),
+        valid,(const uint8_t[]){0,0,0,0},gateway_ip,&length));
+    TEST_ASSERT_EQUAL_UINT(0U,length);
+}
+
+static void test_rfc5227_zero_sender_probe_has_fixed_60_byte_frame(void)
+{
+    /* Independent RFC 5227 fixture: station MAC 02:11:22:33:44:55 probes
+     * 10.179.32.89. SPA and THA are zero; Ethernet frame is padded to 60. */
+    static const uint8_t mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t target[4]={10,179,32,89};
+    static const uint8_t expected[60]={
+        0xFF,0xFF,0xFF,0xFF,0xFF,0xFF, 0x02,0x11,0x22,0x33,0x44,0x55,
+        0x08,0x06, 0x00,0x01, 0x08,0x00, 0x06,0x04, 0x00,0x01,
+        0x02,0x11,0x22,0x33,0x44,0x55, 0,0,0,0,
+        0,0,0,0,0,0, 10,179,32,89,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    };
+    uint8_t frame[60], packet[68], canary[60];
+    size_t frame_length=0U, packet_length=0U;
+    memset(frame,0xA5,sizeof(frame));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_BuildArpProbe(frame,sizeof(frame),mac,target,
+                                              &frame_length));
+    TEST_ASSERT_EQUAL_UINT(60U,frame_length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,frame,sizeof(expected));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_EncodeStationEthernet(packet,sizeof(packet),
+        frame,frame_length,&packet_length));
+    TEST_ASSERT_EQUAL_UINT(68U,packet_length);
+    TEST_ASSERT_EQUAL_UINT8(60U,packet[0]);
+    TEST_ASSERT_EQUAL_UINT8(0U,packet[1]);
+    TEST_ASSERT_EQUAL_UINT8(RW_DATA_TYPE_STA_ETH,packet[4]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected,packet+RW_STA_ETH_ENVELOPE_SIZE,
+                                  sizeof(expected));
+
+    memset(canary,0xC3,sizeof(canary));
+    frame_length=99U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_BuildArpProbe(canary,sizeof(canary)-1U,
+        mac,target,&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+    for(size_t i=0U;i<sizeof(canary);++i)
+        TEST_ASSERT_EQUAL_HEX8(0xC3,canary[i]);
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_BuildArpProbe(frame,sizeof(frame),mac,
+        (const uint8_t[]){0,0,0,0},&frame_length));
+    TEST_ASSERT_EQUAL_UINT(0U,frame_length);
+}
+
+static void test_rfc5227_probe_reply_matches_gateway_without_board_ip(void)
+{
+    static const uint8_t station_mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t gateway_mac[6]={0x02,0xAA,0xBB,0xCC,0xDD,0xEE};
+    static const uint8_t gateway_ip[4]={10,179,32,89};
+    uint8_t packet[52]={0};
+    uint8_t matched=0U;
+    uint16_t frame_length=0U, ethertype=0U;
+    packet[0]=42U; packet[4]=RW_DATA_TYPE_STA_ETH;
+    uint8_t *frame=packet+RW_STA_ETH_ENVELOPE_SIZE;
+    memcpy(frame,station_mac,6U); memcpy(frame+6U,gateway_mac,6U);
+    frame[12]=0x08U; frame[13]=0x06U;
+    frame[15]=0x01U; frame[16]=0x08U; frame[17]=0x00U;
+    frame[18]=6U; frame[19]=4U; frame[21]=2U;
+    memcpy(frame+22U,gateway_mac,6U); memcpy(frame+28U,gateway_ip,4U);
+    memcpy(frame+32U,station_mac,6U);
+    /* TPA remains 0.0.0.0: RFC 826 reply to the zero-SPA probe. */
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpProbeReplyPacket(packet,50U,
+        station_mac,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(1U,matched);
+    TEST_ASSERT_EQUAL_UINT(42U,frame_length);
+    TEST_ASSERT_EQUAL_HEX16(0x0806U,ethertype);
+
+    matched=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpProbeReplyPacket(packet,sizeof(packet),
+        station_mac,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(1U,matched); /* Exact 4-byte-rounded zero pad. */
+
+    packet[51]=0x01U;
+    matched=1U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_MatchArpProbeReplyPacket(packet,
+        sizeof(packet),station_mac,gateway_ip,&matched,&frame_length,
+        &ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+}
+
+static void test_rfc5227_probe_reply_rejects_wrong_gateway_or_target(void)
+{
+    static const uint8_t station_mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t gateway_mac[6]={0x02,0xAA,0xBB,0xCC,0xDD,0xEE};
+    static const uint8_t gateway_ip[4]={10,179,32,89};
+    static const uint8_t other_ip[4]={10,179,32,90};
+    uint8_t packet[50]={0};
+    uint8_t matched=1U;
+    uint16_t frame_length=0U, ethertype=0U;
+    packet[0]=42U; packet[4]=RW_DATA_TYPE_STA_ETH;
+    uint8_t *frame=packet+RW_STA_ETH_ENVELOPE_SIZE;
+    memcpy(frame,station_mac,6U); memcpy(frame+6U,gateway_mac,6U);
+    frame[12]=0x08U; frame[13]=0x06U;
+    frame[15]=1U; frame[16]=0x08U; frame[17]=0U;
+    frame[18]=6U; frame[19]=4U; frame[21]=2U;
+    memcpy(frame+22U,gateway_mac,6U); memcpy(frame+28U,other_ip,4U);
+    memcpy(frame+32U,station_mac,6U);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpProbeReplyPacket(packet,sizeof(packet),
+        station_mac,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+
+    memcpy(frame+28U,gateway_ip,4U);
+    frame[41]=1U; /* A reply to a nonzero protocol address is not this probe. */
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpProbeReplyPacket(packet,sizeof(packet),
+        station_mac,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+
+    frame[41]=0U;
+    frame[6]=0x04U; /* Ethernet source must match ARP sender hardware address. */
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_MatchArpProbeReplyPacket(packet,
+        sizeof(packet),station_mac,gateway_ip,&matched,&frame_length,
+        &ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+}
+
+static void test_arp_reply_match_accepts_42_byte_frame_and_zero_pad(void)
+{
+    static const uint8_t station_mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t gateway_mac[6]={0x02,0xAA,0xBB,0xCC,0xDD,0xEE};
+    static const uint8_t local_ip[4]={192,168,1,20};
+    static const uint8_t gateway_ip[4]={192,168,1,1};
+    uint8_t packet[52]={0};
+    uint8_t matched=0U;
+    uint16_t frame_length=0U, ethertype=0U;
+
+    /* Fixed 42-byte RFC 826 reply: outer length=8+42; no Ethernet min-frame
+     * padding is required for receive acceptance when the envelope is exact. */
+    packet[0]=42U; packet[4]=RW_DATA_TYPE_STA_ETH;
+    uint8_t *frame=packet+RW_STA_ETH_ENVELOPE_SIZE;
+    memcpy(frame,station_mac,6U); memcpy(frame+6U,gateway_mac,6U);
+    frame[12]=0x08U; frame[13]=0x06U;
+    frame[15]=0x01U; frame[16]=0x08U; frame[17]=0x00U;
+    frame[18]=6U; frame[19]=4U; frame[21]=2U;
+    memcpy(frame+22U,gateway_mac,6U); memcpy(frame+28U,gateway_ip,4U);
+    memcpy(frame+32U,station_mac,6U); memcpy(frame+38U,local_ip,4U);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpReplyPacket(packet,50U,station_mac,
+        local_ip,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(1U,matched);
+    TEST_ASSERT_EQUAL_UINT(42U,frame_length);
+    TEST_ASSERT_EQUAL_HEX16(0x0806U,ethertype);
+
+    matched=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpReplyPacket(packet,sizeof(packet),
+        station_mac,local_ip,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(1U,matched);
+    TEST_ASSERT_EQUAL_UINT(42U,frame_length);
+
+    packet[51]=0x7FU; /* Nonzero rounded-tail byte is malformed. */
+    matched=1U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,Rw_MatchArpReplyPacket(packet,
+        sizeof(packet),station_mac,local_ip,gateway_ip,&matched,
+        &frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+}
+
+static void test_arp_reply_rejects_malformed_and_does_not_match_other_peer(void)
+{
+    static const uint8_t station_mac[6]={0x02,0x11,0x22,0x33,0x44,0x55};
+    static const uint8_t gateway_mac[6]={0x02,0xAA,0xBB,0xCC,0xDD,0xEE};
+    static const uint8_t local_ip[4]={192,168,1,20};
+    static const uint8_t gateway_ip[4]={192,168,1,1};
+    uint8_t packet[50]={0};
+    uint8_t matched=1U;
+    uint16_t frame_length=0U, ethertype=0U;
+    packet[0]=42U; packet[4]=RW_DATA_TYPE_STA_ETH;
+    uint8_t *frame=packet+RW_STA_ETH_ENVELOPE_SIZE;
+    memcpy(frame,station_mac,6U); memcpy(frame+6U,gateway_mac,6U);
+    frame[12]=0x08U; frame[13]=0x06U;
+    frame[15]=1U; frame[16]=0x08U; frame[17]=0U;
+    frame[18]=6U; frame[19]=4U; frame[21]=2U;
+    memcpy(frame+22U,gateway_mac,6U);
+    memcpy(frame+28U,(const uint8_t[]){192,168,1,2},4U);
+    memcpy(frame+32U,station_mac,6U); memcpy(frame+38U,local_ip,4U);
+    TEST_ASSERT_EQUAL(RW_OK,Rw_MatchArpReplyPacket(packet,sizeof(packet),
+        station_mac,local_ip,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+
+    packet[0]=41U;
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_MatchArpReplyPacket(packet,49U,
+        station_mac,local_ip,gateway_ip,&matched,&frame_length,&ethertype));
+    TEST_ASSERT_EQUAL_UINT8(0U,matched);
+    packet[0]=42U;
+    frame[18]=5U;
+    TEST_ASSERT_EQUAL(RW_BAD_PACKET,Rw_MatchArpReplyPacket(packet,
+        sizeof(packet),station_mac,local_ip,gateway_ip,&matched,
+        &frame_length,&ethertype));
+}
+
+static void test_arp_preflight_validates_phase4_without_srdy_gate(void)
+{
+    static const uint8_t ready[16]={0x00,0x41,0x04,0x00,0x34,0x12,0,0,
+        0xFE,0xDC,0xBA,0x98,0x76,0x54,0x32,0x10};
+    uint8_t header[16];
+    uint8_t rx_buffers=0U;
+    RwHeaderInspection inspection;
+
+    memcpy(header,ready,sizeof(header));
+    header[2]=0xA4U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_InspectHeader(header,0x1234U,&inspection));
+    TEST_ASSERT_EQUAL(RW_OK,inspection.phase4_status);
+    TEST_ASSERT_EQUAL_UINT8(4U,inspection.phase_type);
+    TEST_ASSERT_EQUAL_UINT16(0x1234U,inspection.sequence);
+    TEST_ASSERT_EQUAL_UINT8(1U,inspection.ready);
+    TEST_ASSERT_EQUAL_UINT8(4U,inspection.rx_buffers);
+    TEST_ASSERT_EQUAL_UINT8(10U,inspection.tx_buffers);
+
+    TEST_ASSERT_EQUAL(RW_OK,Rw_StationPreflightHeader(ready,0x1234U,
+        &rx_buffers));
+    TEST_ASSERT_EQUAL_UINT8(4U,rx_buffers);
+
+    memcpy(header,ready,sizeof(header));
+    header[2]=0U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_StationPreflightHeader(header,
+        0x1234U,&rx_buffers));
+    TEST_ASSERT_EQUAL_UINT8(0U,rx_buffers);
+
+    memcpy(header,ready,sizeof(header));
+    header[1]=0x40U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_StationPreflightHeader(header,
+        0x1234U,&rx_buffers));
+    TEST_ASSERT_EQUAL_UINT8(4U,rx_buffers);
+
+    memcpy(header,ready,sizeof(header));
+    header[8]^=1U;
+    TEST_ASSERT_EQUAL(RW_BAD_HEADER,Rw_StationPreflightHeader(header,
+        0x1234U,&rx_buffers));
+    TEST_ASSERT_EQUAL_UINT8(0U,rx_buffers);
+
+    TEST_ASSERT_EQUAL_UINT(RW_BAD_SEQUENCE,
+        Rw_StationPreflightHeader(ready,0x1235U,&rx_buffers));
+}
+
+static void test_arp_probe_is_one_shot_and_timeout_is_wrap_safe(void)
+{
+    RwArpProbe probe={0};
+    const uint32_t started=0xFFFFFF00U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ArpProbeClaim(&probe));
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ArpProbeClaim(&probe));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_ArpProbeStartWait(&probe,started));
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_ArpProbeExpired(&probe,
+        started+RW_ARP_REPLY_TIMEOUT_MS-1U,RW_ARP_REPLY_TIMEOUT_MS));
+    TEST_ASSERT_EQUAL_UINT8(1U,Rw_ArpProbeExpired(&probe,
+        started+RW_ARP_REPLY_TIMEOUT_MS,RW_ARP_REPLY_TIMEOUT_MS));
+    Rw_ArpProbeRecordMatch(&probe);
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_ArpProbeExpired(&probe,
+        started+RW_ARP_REPLY_TIMEOUT_MS+1U,RW_ARP_REPLY_TIMEOUT_MS));
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,Rw_ArpProbeStartWait(&probe,123U));
+}
+
+static void test_rx_census_counts_frames_runts_padding_lengths_and_ethertypes(void)
+{
+    RwRxCensus census;
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    uint8_t usable=1U;
+    Rw_RxCensusReset(&census);
+    /* Independent 60-byte FCS-stripped Ethernet fixture (IPv4). */
+    packet[0]=60U; packet[4]=1U; packet[20]=0x08U; packet[21]=0x00U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,68U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(1U,usable);
+    TEST_ASSERT_EQUAL_UINT(1U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(60U,census.minimum_frame_length);
+    TEST_ASSERT_EQUAL_UINT(60U,census.maximum_frame_length);
+    TEST_ASSERT_EQUAL_UINT(60U,census.total_frame_bytes);
+    TEST_ASSERT_EQUAL_UINT(1U,census.ethertype_count);
+    TEST_ASSERT_EQUAL_HEX16(0x0800U,census.ethertypes[0].ethertype);
+    TEST_ASSERT_EQUAL_UINT(1U,census.ethertypes[0].count);
+    TEST_ASSERT_EQUAL_UINT(1U,census.frame_length_bins[0]);
+
+    /* Canonical zero pad on a consistent runt is counted and dropped. */
+    memset(packet,0,sizeof(packet));
+    packet[0]=14U; packet[4]=1U; packet[20]=0x08U; packet[21]=0x00U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,24U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(0U,usable);
+    TEST_ASSERT_EQUAL_UINT(1U,census.padded_frames);
+    TEST_ASSERT_EQUAL_UINT(2U,census.padding_bytes);
+    TEST_ASSERT_EQUAL_UINT(2U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(1U,census.runt_frames);
+    TEST_ASSERT_EQUAL_UINT(2U,census.ethertypes[0].count);
+
+    /* A 59-byte complete-looking frame is still a runt; 60 is accepted. */
+    memset(packet,0,sizeof(packet)); packet[0]=59U; packet[4]=1U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,67U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(0U,usable);
+    TEST_ASSERT_EQUAL_UINT(3U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(2U,census.runt_frames);
+
+    memset(packet,0,sizeof(packet)); packet[0]=60U; packet[4]=1U;
+    packet[20]=0x08U; packet[21]=0x00U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,68U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(1U,usable);
+    TEST_ASSERT_EQUAL_UINT(4U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(2U,census.runt_frames);
+
+    /* A structurally short 13-byte packet is also counted and dropped. */
+    memset(packet,0,sizeof(packet)); packet[0]=13U; packet[4]=1U;
+    TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,21U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(0U,usable);
+    TEST_ASSERT_EQUAL_UINT(5U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(3U,census.runt_frames);
+    TEST_ASSERT_EQUAL_UINT(13U,census.minimum_frame_length);
+    TEST_ASSERT_EQUAL_UINT(60U,census.maximum_frame_length);
+    TEST_ASSERT_EQUAL_UINT(5U,census.frame_length_bins[0]);
+    TEST_ASSERT_EQUAL_UINT(0U,census.frame_length_bins[1]);
+}
+
+static void test_rx_census_rejects_inconsistent_padding_and_keeps_bounds(void)
+{
+    RwRxCensus census;
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    uint8_t usable=1U;
+    Rw_RxCensusReset(&census);
+    packet[0]=15U; packet[4]=1U;
+    /* exact=23, rounded=24; 22 bytes matches neither boundary. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,22U,&usable));
+    TEST_ASSERT_EQUAL_UINT8(0U,usable);
+    TEST_ASSERT_EQUAL_UINT(1U,census.padding_inconsistencies);
+    TEST_ASSERT_EQUAL_UINT(0U,census.ethernet_frames);
+
+    packet[0]=14U;
+    packet[23]=0x7EU; /* Correct pad length but non-zero padding byte. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,24U,&usable));
+    TEST_ASSERT_EQUAL_UINT(2U,census.padding_inconsistencies);
+    TEST_ASSERT_EQUAL_UINT(0U,census.ethernet_frames);
+    packet[23]=0U;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,sizeof(packet)+1U,&usable));
+    packet[0]=0xF1U; packet[1]=0x05U; /* 1521 exceeds supported max. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,sizeof(packet),&usable));
+    TEST_ASSERT_EQUAL_UINT(0U,census.ethernet_frames);
+}
+
+static void test_rx_census_tracks_bounded_ethertype_set(void)
+{
+    RwRxCensus census;
+    uint8_t packet[68]={0};
+    uint8_t usable=0U;
+    Rw_RxCensusReset(&census);
+    for (uint16_t i=0U;i<RW_RX_CENSUS_ETHERTYPE_CAPACITY+1U;++i) {
+        memset(packet,0,sizeof(packet));
+        packet[0]=60U; packet[4]=1U;
+        packet[20]=(uint8_t)(i>>8); packet[21]=(uint8_t)i;
+        TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,68U,&usable));
+        TEST_ASSERT_EQUAL_UINT8(1U,usable);
+    }
+    TEST_ASSERT_EQUAL_UINT(RW_RX_CENSUS_ETHERTYPE_CAPACITY,
+                           census.ethertype_count);
+    TEST_ASSERT_EQUAL_UINT(1U,census.untracked_ethertype_frames);
+    TEST_ASSERT_EQUAL(RW_UNEXPECTED,
+        Rw_RxCensusObserve(&census,callback_connected,
+                           sizeof(callback_connected),&usable));
+    TEST_ASSERT_EQUAL_UINT(RW_RX_CENSUS_ETHERTYPE_CAPACITY,
+                           census.ethertype_count);
+}
+
+static void test_rx_census_counts_short_arp_ethertypes_and_length_cases(void)
+{
+    RwRxCensus census;
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    uint8_t usable=1U;
+    const uint16_t lengths[]={14U,42U,59U,60U};
+    Rw_RxCensusReset(&census);
+
+    /* Hand-built Ethernet II ARP frames. Byte 12..13 of the frame is at
+     * envelope offsets 20..21 and stores EtherType 0x0806 in network order. */
+    for (size_t i=0U;i<sizeof(lengths)/sizeof(lengths[0]);++i) {
+        memset(packet,0,sizeof(packet));
+        packet[0]=(uint8_t)lengths[i];
+        packet[4]=RW_DATA_TYPE_STA_ETH;
+        packet[20]=0x08U;
+        packet[21]=0x06U;
+        TEST_ASSERT_EQUAL(RW_OK,Rw_RxCensusObserve(&census,packet,
+            RW_STA_ETH_ENVELOPE_SIZE+lengths[i],&usable));
+        TEST_ASSERT_EQUAL_UINT8(lengths[i] < 60U ? 0U : 1U,usable);
+    }
+
+    TEST_ASSERT_EQUAL_UINT(4U,census.ethernet_frames);
+    TEST_ASSERT_EQUAL_UINT(3U,census.runt_frames);
+    TEST_ASSERT_EQUAL_UINT(3U,census.non_multiple_of_four_frame_lengths);
+    TEST_ASSERT_EQUAL_UINT(1U,census.frames_exactly_42_bytes);
+    TEST_ASSERT_EQUAL_UINT(1U,census.frames_exactly_60_bytes);
+    TEST_ASSERT_EQUAL_UINT(4U,census.arp_frames);
+    TEST_ASSERT_EQUAL_UINT(3U,census.arp_frames_under_60_bytes);
+    TEST_ASSERT_EQUAL_UINT(14U,census.minimum_arp_frame_length);
+    TEST_ASSERT_EQUAL_UINT(60U,census.maximum_arp_frame_length);
+    TEST_ASSERT_EQUAL_UINT(1U,census.ethertype_count);
+    TEST_ASSERT_EQUAL_HEX16(0x0806U,census.ethertypes[0].ethertype);
+    TEST_ASSERT_EQUAL_UINT(4U,census.ethertypes[0].count);
+}
+
+static void test_rx_census_records_first_padding_and_oversize_metadata(void)
+{
+    RwRxCensus census;
+    uint8_t packet[RW_PACKET_SIZE]={0};
+    uint8_t usable=1U;
+    Rw_RxCensusReset(&census);
+    packet[0]=14U; packet[4]=RW_DATA_TYPE_STA_ETH;
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,23U,&usable));
+    TEST_ASSERT_EQUAL_UINT(RW_RX_CENSUS_BAD_PADDING,census.first_bad_reason);
+    TEST_ASSERT_EQUAL_UINT(23U,census.first_bad_rx_length);
+    TEST_ASSERT_EQUAL_UINT(14U,census.first_bad_advertised_length);
+    TEST_ASSERT_EQUAL_UINT(1U,census.padding_inconsistencies);
+
+    Rw_RxCensusReset(&census);
+    packet[0]=0xF1U; packet[1]=0x05U; /* 1521, above the 1520-byte limit. */
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,sizeof(packet),&usable));
+    TEST_ASSERT_EQUAL_UINT(1U,census.oversized_frames);
+    TEST_ASSERT_EQUAL_UINT(RW_RX_CENSUS_BAD_FRAME_OVERSIZE,
+                           census.first_bad_reason);
+    TEST_ASSERT_EQUAL_UINT(RW_PACKET_SIZE,census.first_bad_rx_length);
+    TEST_ASSERT_EQUAL_UINT(1521U,census.first_bad_advertised_length);
+
+    Rw_RxCensusReset(&census);
+    TEST_ASSERT_EQUAL(RW_BAD_LENGTH,
+        Rw_RxCensusObserve(&census,packet,RW_PACKET_SIZE+1U,&usable));
+    TEST_ASSERT_EQUAL_UINT(1U,census.oversized_packets);
+    TEST_ASSERT_EQUAL_UINT(RW_RX_CENSUS_BAD_PACKET_OVERSIZE,
+                           census.first_bad_reason);
+    TEST_ASSERT_EQUAL_UINT(RW_PACKET_SIZE+1U,census.first_bad_rx_length);
+    TEST_ASSERT_EQUAL_UINT(UINT32_MAX,
+                           census.first_bad_advertised_length);
+}
+
+static void test_rx_census_counts_callback_event_ids(void)
+{
+    RwRxCensus census;
+    Rw_RxCensusReset(&census);
+    Rw_RxCensusRecordCallback(&census,RW_WLAN_EVENT_CONNECT);
+    Rw_RxCensusRecordCallback(&census,RW_WLAN_EVENT_CONNECT_FAIL);
+    Rw_RxCensusRecordCallback(&census,RW_WLAN_EVENT_DISCONNECT);
+    Rw_RxCensusRecordCallback(&census,RW_WLAN_EVENT_SCAN_DONE);
+    TEST_ASSERT_EQUAL_UINT(4U,census.callback_events_total);
+    TEST_ASSERT_EQUAL_UINT(1U,census.callback_event_1);
+    TEST_ASSERT_EQUAL_UINT(1U,census.callback_event_2);
+    TEST_ASSERT_EQUAL_UINT(1U,census.callback_event_3);
+    TEST_ASSERT_EQUAL_UINT(1U,census.callback_event_other);
+}
+
 static void test_join_status_logging_contains_no_private_values(void)
 {
     char line[64];
@@ -1569,7 +2419,8 @@ typedef struct {
     unsigned invalid_p3_count, bad_p4_sequence_count, invalid_p4_magic_count;
     unsigned not_ready, force_zero_length;
     size_t payload_size, rx_capacity;
-    uint16_t advertised_length, phase1_seq[RW_MAX_ATTEMPTS];
+    uint16_t advertised_length, phase1_m2s_length;
+    uint16_t phase1_seq[RW_MAX_ATTEMPTS];
     uint16_t phase2_seq[RW_MAX_ATTEMPTS];
     uint8_t payload_copy[RW_MAX_ATTEMPTS][16];
     uint32_t tick, irq, hal;
@@ -1593,6 +2444,7 @@ static RwStatus transfer(void *p,const uint8_t *send,uint8_t *out,size_t n)
         unsigned i=f->p1_count++;
         TEST_ASSERT_TRUE(i < RW_MAX_ATTEMPTS);
         f->phase1_seq[i]=(uint16_t)(send[4] | ((uint16_t)send[5]<<8));
+        f->phase1_m2s_length=(uint16_t)(send[6] | ((uint16_t)send[7]<<8));
         TEST_ASSERT_EQUAL_UINT(1,send[1]>>4);
         memcpy(out,phase3_header,16);
         if (i < f->invalid_p3_count) out[8]=0;
@@ -1637,6 +2489,34 @@ static RwIo make_io(Fake *f)
 {
     RwIo io={f,begin,end,transfer,clear,wait_irq,fake_tick,fake_irq,fake_hal,fake_delay};
     return io;
+}
+static void test_rx_census_entry_probe_is_one_shot_and_receive_only(void)
+{
+    RwRxCensus census;
+    Fake fake={0};
+    RwIo io=make_io(&fake);
+    RwTransport state={0};
+    uint16_t received=0U;
+    Rw_RxCensusReset(&census);
+
+    /* The one-shot claim takes no IRQ or pending input, so an idle entry still
+     * performs exactly one probe after reset. */
+    TEST_ASSERT_EQUAL_UINT8(1U,Rw_RxCensusClaimEntryProbe(&census));
+    TEST_ASSERT_EQUAL_UINT8(0U,Rw_RxCensusClaimEntryProbe(&census));
+    memset(tx,0,sizeof(tx));
+    TEST_ASSERT_EQUAL(RW_OK,Rw_Exchange(&state,&io,tx,0U,rx,sizeof(rx),
+                                       &received));
+    TEST_ASSERT_EQUAL_UINT(1U,fake.p1_count);
+    TEST_ASSERT_EQUAL_UINT(1U,fake.p2_count);
+    TEST_ASSERT_EQUAL_UINT(0U,fake.phase1_m2s_length);
+    TEST_ASSERT_EQUAL_UINT(sizeof(response),received);
+
+    /* No IRQ count change with a received packet is reported once. A zero
+     * length result or an observed IRQ edge is not counted. */
+    Rw_RxCensusRecordExchange(&census,0U,0U,received);
+    Rw_RxCensusRecordExchange(&census,4U,4U,0U);
+    Rw_RxCensusRecordExchange(&census,4U,5U,received);
+    TEST_ASSERT_EQUAL_UINT(1U,census.rx_packets_without_irq);
 }
 static RwStatus run(Fake *f,uint16_t *n)
 {
@@ -1951,6 +2831,14 @@ static void test_stale_sequence_and_backpressure_cleanup(void)
     memset(&f,0,sizeof(f));f.not_ready=1;
     TEST_ASSERT_EQUAL(RW_NOT_READY,run(&f,&n));
     TEST_ASSERT_EQUAL_UINT(6,f.ends);TEST_ASSERT_EQUAL_UINT(6,f.transfers);
+    TEST_ASSERT_EQUAL_UINT(RW_MAX_ATTEMPTS,f.p1_count);
+    TEST_ASSERT_EQUAL_UINT(RW_MAX_ATTEMPTS,f.p2_count);
+    TEST_ASSERT_EQUAL_UINT(0,f.payload_count);
+    TEST_ASSERT_EQUAL_UINT(RW_MAX_ATTEMPTS-1U,f.delays);
+    for (unsigned i=0U;i<RW_MAX_ATTEMPTS;++i) {
+        TEST_ASSERT_EQUAL_UINT16(f.phase1_seq[i],f.phase2_seq[i]);
+        TEST_ASSERT_EQUAL_UINT16(f.phase1_seq[0],f.phase1_seq[i]);
+    }
     TEST_ASSERT_FALSE(f.selected);
 }
 static void test_malformed_header_releases_bus(void)
@@ -2002,6 +2890,8 @@ int main(void)
     RUN_TEST(test_join_attempt_duplicate_connect_is_ignored_and_counted);
     RUN_TEST(test_join_attempt_deadline_is_wrap_safe);
     RUN_TEST(test_join_attempt_claim_is_one_shot);
+    RUN_TEST(test_reconnect_policy_backoff_is_bounded_and_wrap_safe);
+    RUN_TEST(test_disconnect_closes_old_attempt_and_second_join_recovers);
     RUN_TEST(test_callback_trace_includes_attempt_id_and_provisional_decision);
     RUN_TEST(test_callback_trace_records_order_context_and_privacy_safe_fields);
     RUN_TEST(test_post_disconnect_delayed_connect_is_traced_without_state_change);
@@ -2023,6 +2913,32 @@ int main(void)
     RUN_TEST(test_ap_selection_rejects_ambiguous_or_incomplete_scan);
     RUN_TEST(test_ap_selection_rejects_unsupported_network_fields);
     RUN_TEST(test_station_ethernet_packet_bounds_and_safe_drop_length);
+    RUN_TEST(test_station_ethernet_rx_accepts_only_consistent_padding);
+    RUN_TEST(test_station_ethernet_encode_golden_envelope_and_padding);
+    RUN_TEST(test_station_ethernet_encode_accepts_maximum_frame);
+    RUN_TEST(test_station_ethernet_encode_rejects_bad_lengths_and_capacity);
+    RUN_TEST(test_station_ethernet_decode_valid_frame_exact_capacity);
+    RUN_TEST(test_station_ethernet_decode_supports_in_place_frame_view);
+    RUN_TEST(test_station_ethernet_decode_rejects_small_buffer_without_copy);
+    RUN_TEST(test_station_ethernet_decode_rejects_bad_envelopes_without_copy);
+    RUN_TEST(test_station_ethernet_codec_all_lengths_padding_and_capacities);
+    RUN_TEST(test_station_ethernet_codec_supports_overlapping_buffers);
+    RUN_TEST(test_arp_request_matches_fixed_rfc826_ethernet_fixture);
+    RUN_TEST(test_arp_mac_validation_and_bad_configuration);
+    RUN_TEST(test_rfc5227_zero_sender_probe_has_fixed_60_byte_frame);
+    RUN_TEST(test_rfc5227_probe_reply_matches_gateway_without_board_ip);
+    RUN_TEST(test_rfc5227_probe_reply_rejects_wrong_gateway_or_target);
+    RUN_TEST(test_arp_reply_match_accepts_42_byte_frame_and_zero_pad);
+    RUN_TEST(test_arp_reply_rejects_malformed_and_does_not_match_other_peer);
+    RUN_TEST(test_arp_preflight_validates_phase4_without_srdy_gate);
+    RUN_TEST(test_arp_probe_is_one_shot_and_timeout_is_wrap_safe);
+    RUN_TEST(test_rx_census_counts_frames_runts_padding_lengths_and_ethertypes);
+    RUN_TEST(test_rx_census_rejects_inconsistent_padding_and_keeps_bounds);
+    RUN_TEST(test_rx_census_tracks_bounded_ethertype_set);
+    RUN_TEST(test_rx_census_counts_short_arp_ethertypes_and_length_cases);
+    RUN_TEST(test_rx_census_records_first_padding_and_oversize_metadata);
+    RUN_TEST(test_rx_census_counts_callback_event_ids);
+    RUN_TEST(test_rx_census_entry_probe_is_one_shot_and_receive_only);
     RUN_TEST(test_join_status_logging_contains_no_private_values);
     RUN_TEST(test_ap_selection_diagnostic_reports_only_numeric_metadata);
     RUN_TEST(test_multiple_queued_callbacks_and_bounded_drain_budget);

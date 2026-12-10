@@ -91,6 +91,9 @@
 #include "stm32f4xx_hal_spi.h"
 #include "stm32f4xx_hal_iwdg.h"
 #endif
+#ifdef HAL_RNG_MODULE_ENABLED
+#include "stm32f4xx_hal_rng.h"
+#endif
 
 #ifdef USE_FULL_ASSERT
 #define assert_param(expr) ((expr) ? (void)0U : assert_failed((uint8_t *)__FILE__, __LINE__))

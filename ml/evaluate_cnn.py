@@ -10,7 +10,7 @@ from sklearn.metrics import average_precision_score, confusion_matrix
 
 from .cnn_data import require_folds
 from .cnn_model import CryCNN
-from .event_confirmation import confirmed_clips
+from .event_confirmation import confirmed_clips_three_consecutive
 from .step1 import choose_threshold
 
 
@@ -32,7 +32,8 @@ def evaluate(records, scores, clips, threshold=None):
     positive = scores >= threshold
     window = binary_metrics(truth, positive)
     window["average_precision"] = float(average_precision_score(truth, scores))
-    events = confirmed_clips(records, positive, clips)
+    # Keep the Step 2A fold-4 report on its historical protocol for replay.
+    events = confirmed_clips_three_consecutive(records, positive, clips)
     clip = binary_metrics([int(r["target"]) == 20 for r in clips],
                           [events[r["filename"]] > 0 for r in clips])
     clip["total_clips"] = len(clips)

@@ -10,6 +10,7 @@ narwhals==2.30.0
 networkx==3.7
 numpy==2.5.5
 pycparser==3.12
+pyserial==3.5
 scikit-learn==1.9.1
 scipy==1.18.1
 setuptools==84.2.1

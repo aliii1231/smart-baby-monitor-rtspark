@@ -943,3 +943,15 @@ ML work, Step 2B or fold-5 evaluation is authorized.
   firmware is defective or that the new callback behavior works on hardware.
   No board upload occurred. AP3216C remains unresolved; DHCP/TCP/TLS remain
   unimplemented and unverified.
+
+### Phase 6 Wi-Fi recovery and event delivery hardware verification
+
+- The user reports successful RT-Spark hardware tests of automatic RW007
+  reconnection without resetting the board, lwIP link recovery, and DHCP
+  recovery after the hotspot returned.
+- Eight queued HTTP events were delivered after reconnection. The final event
+  buffer reported 0 pending and 0 dropped. Sensors and microphone processing
+  continued during the outage and recovery.
+- Software verification remains `python -m platformio test -e native` at
+  **197/197 passed** and `python -m platformio run -e rt_spark_phase6` at
+  **62,808 B RAM / 89,060 B flash**. Hardware outcomes above are user-reported;

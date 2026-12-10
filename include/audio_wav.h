@@ -1,24 +1,33 @@
 #ifndef AUDIO_WAV_H
 #define AUDIO_WAV_H
 
+#include "FreeRTOS.h"
+#include "task.h"
+#include "audio_stream.h"
+#include "audio_stream_queue.h"
+
 #include <stdint.h>
 
 typedef struct
 {
-    const int16_t *samples;
-    uint32_t sample_count;
-} AudioWavClip;
+    AudioStreamState state;
+    AudioStreamAbortReason abort_reason;
+    uint32_t samples_received;
+    uint16_t next_sequence;
+} AudioWavStatus;
 
-void AudioWav_Init(void);
+void AudioWav_Init(TaskHandle_t consumer_task);
 uint8_t AudioWav_PollButtonPress(void);
 uint8_t AudioWav_IsBusy(void);
 uint8_t AudioWav_IsRecording(void);
-void AudioWav_Start(void);
+uint8_t AudioWav_Start(void);
 uint8_t AudioWav_AppendHalf(const int16_t *interleaved_stereo);
-uint8_t AudioWav_QueuePending(void);
-void AudioWav_MarkQueued(void);
-uint8_t AudioWav_GetClip(AudioWavClip *clip);
-void AudioWav_Abort(void);
+void AudioWav_CheckTimeout(TickType_t now);
+void AudioWav_Abort(AudioStreamAbortReason reason);
+void AudioWav_GetStatus(AudioWavStatus *status);
+AudioStreamQueueResult AudioWav_PeekBlock(const AudioStreamBlock **block);
+AudioStreamQueueResult AudioWav_ReleaseBlock(void);
+void AudioWav_DiscardQueuedBlocks(void);
 void AudioWav_Release(void);
 
 #endif

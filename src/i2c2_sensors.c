@@ -1,6 +1,7 @@
 #include "i2c2_sensors.h"
 
 #include "ap3216c_debug.h"
+#include "ap3216c_register_read.h"
 #include "app_tasks.h"
 #include "FreeRTOS.h"
 #include "sensor_math.h"
@@ -11,7 +12,7 @@
 
 #define AP3216C_ADDRESS       0x1EU
 #define AP3216C_REG_SYSTEM    0x00U
-#define AP3216C_REG_IR_L      0x0AU
+#define AP3216C_REG_IR_L      AP3216C_DATA_REGISTER_START
 #define AP3216C_REG_ALS_CFG   0x10U
 #define AP3216C_REG_ALS_GAIN  0x30U
 #define AP3216C_REG_ALS_RANGE1 0x00U
@@ -42,6 +43,12 @@ static Sensor2_Status MapBus(I2C2_BusStatus status)
 static Sensor2_Status WriteReg(uint8_t address, uint8_t reg, uint8_t value)
 {
     return MapBus(I2C2_Write(address, reg, &value, 1U));
+}
+
+static int ReadAP3216CRegister(void *context, uint8_t reg, uint8_t *value)
+{
+    (void)context;
+    return (int)I2C2_Read(AP3216C_ADDRESS, reg, value, 1U);
 }
 
 void ICM20608_DeviceInit(ICM20608_Device *device)
@@ -197,10 +204,11 @@ Sensor2_Status AP3216C_Read(AP3216C_Device *device, AP3216C_Reading *reading)
                                             &interrupt_before, 1U);
     }
 #endif
-    uint8_t data[6];
-    const Sensor2_Status status = MapBus(I2C2_Read(AP3216C_ADDRESS,
-                                                    AP3216C_REG_IR_L,
-                                                    data, sizeof(data)));
+    uint8_t data[AP3216C_DATA_REGISTER_COUNT];
+    const int read_status = AP3216C_ReadDataRegisters(
+        ReadAP3216CRegister, NULL, data);
+    const Sensor2_Status status =
+        MapBus((I2C2_BusStatus)read_status);
     if (status != SENSOR2_OK)
     {
         device->initialized = 0U;
