@@ -23,6 +23,7 @@ static uint8_t button_initialized;
 static uint8_t button_candidate_pressed;
 static uint8_t button_stable_pressed;
 static uint8_t button_armed;
+static uint8_t start_requested;
 
 static uint8_t ReadButtonPressed(void)
 {
@@ -39,6 +40,7 @@ static void NotifyConsumer(void)
 
 void AudioWav_Init(TaskHandle_t task_handle)
 {
+#if !defined(PHASE6_APP_INTEGRATION) || !PHASE6_APP_INTEGRATION
     __HAL_RCC_GPIOC_CLK_ENABLE();
     GPIO_InitTypeDef gpio = {0};
     gpio.Pin = GPIO_PIN_4;
@@ -46,15 +48,21 @@ void AudioWav_Init(TaskHandle_t task_handle)
     gpio.Pull = GPIO_PULLUP;
     gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOC, &gpio);
+#endif
 
     consumer_task = task_handle;
     AudioStreamBlockQueue_Init(&audio_queue);
     (void)AudioStream_Init(&audio_stream);
+#if !defined(PHASE6_APP_INTEGRATION) || !PHASE6_APP_INTEGRATION
     button_candidate_pressed = ReadButtonPressed();
     button_stable_pressed = button_candidate_pressed;
     button_candidate_since = xTaskGetTickCount();
     button_armed = (uint8_t)(button_stable_pressed == 0U);
     button_initialized = 1U;
+#else
+    button_initialized = 0U;
+#endif
+    start_requested = 0U;
 }
 
 uint8_t AudioWav_PollButtonPress(void)
@@ -88,6 +96,30 @@ uint8_t AudioWav_PollButtonPress(void)
         }
     }
     return 0U;
+}
+
+uint8_t AudioWav_RequestStart(void)
+{
+    uint8_t accepted = 0U;
+    taskENTER_CRITICAL();
+    if (consumer_task != NULL &&
+        audio_stream.state == AUDIO_STREAM_STATE_IDLE)
+    {
+        start_requested = 1U;
+        accepted = 1U;
+    }
+    taskEXIT_CRITICAL();
+    return accepted;
+}
+
+uint8_t AudioWav_TakeStartRequest(void)
+{
+    uint8_t requested;
+    taskENTER_CRITICAL();
+    requested = start_requested;
+    start_requested = 0U;
+    taskEXIT_CRITICAL();
+    return requested;
 }
 
 uint8_t AudioWav_IsBusy(void)

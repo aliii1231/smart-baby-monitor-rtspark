@@ -3,22 +3,59 @@
 ## Current phase
 Session 03 Stage 1 RW007 identification and the Session 04 read-only station
 scan are user-verified on hardware at SPI2 /128 (328125 Hz). The scan completed
-with nine parsed AP callbacks and final `STATION`/`OK`. Phase 5 adds an
-opt-in, one-attempt-per-boot JOIN path. In the latest user-reported hardware
-observation, the previously flashed JOIN diagnostic reported
-`RW007 state=ASSOCIATED error=OK` continuously for five minutes; counters were
-`cb_seq=1 cb_trace=1 cb_overflow=0 cb_log_drop=0`. This records stable
-firmware-reported association state in that observation. It does not verify
-DHCP/IP configuration, TCP, TLS or backend connectivity. The newer local
-post-DISCONNECT observer build was not the firmware running on the board.
-Phase 4 Step 2A remains complete in commit 75ddafa; no further ML work performed.
-Next Phase 5 milestone after review: add a bounded bidirectional RW007/lwIP
-network interface and DHCP client with separate `ASSOCIATED` and
-`IP_CONFIGURED` states, lease timeout/loss handling that clears IP state on
-disconnect, and no automatic JOIN loop. Verify DHCP on hardware before a
-separate bounded TCP local-server connect/send/receive test.
+with nine parsed AP callbacks and final `STATION`/`OK`. Phase 5 includes an
+opt-in, one-attempt-per-boot JOIN path and an isolated lwIP DHCP integration.
+The user reports hardware verification of RW007 association, ARP TX/RX, lwIP
+link UP, DHCP BOUND, ICMP ping (4/4), and a one-shot TCP echo (17 bytes each
+way) with a laptop server. This completes the reported Phase 5 core networking
+and TCP echo milestones. DHCP/TCP reconnect, long-duration stability, TLS and
+application networking remain unverified. The five-minute JOIN observation
+and the newer local post-DISCONNECT observer build remain distinct historical
+evidence. Phase 4 Step 2A remains complete; its model was not retrained or
+tuned. The separate Phase 6B.4 evaluator status is recorded below.
+The AP3216C single-register production read has now passed three user-reported
+controlled hardware tests (normal light, dark, and light restored); occasional
+bytewise diagnostic mismatches and longer-duration behavior remain open.
+The opt-in Phase 6B.2 capture/UART path has since passed four consecutive
+user-reported two-second hardware recordings, each with 64,000 PCM bytes and
+valid AS2F framing/CRC; all four WAVs were saved. Only the original recording
+has been reported audibly clear. Runtime heap/stack margins, quality review of
+the other recordings, and long-duration reliability remain open.
+Phase 6B.4's separate board-recording evaluator is implemented and software-
+tested with synthetic fixtures; the independent board set has not been scored.
+At least 20 unique unseen recordings per class still need collection, quality
+review and a locked manifest before evaluation. The Phase 6B.5 collection
+protocol is documented; independent collection has not started. A separate
+practice-only CNN test exercised three user-reported board-microphone/UART/WAV
+captures outside the manifest; these results are not independent evaluation
+evidence, and the final independent evaluator was not run.
+An isolated five-window practice comparison also ran only on those three WAVs;
+it preserved the baseline rule and is informal exploratory evidence only.
+Phase 6B.6 now has a local, Git-ignored 20+20 collection tracker and validator,
+plus an optional PC-side batch capture workflow. The batch manifest requires
+40 tracker-backed slots (20 per class) with human-approved provenance and
+local source WAVs; occupied candidates are preserved and replaced with a new
+sequential slot. The tool plays sources through the Windows default speaker
+and saves only validated AS2F audio from the RT-Spark microphone. PC4 remains
+the capture trigger. Bounded retries, pause/resume, crash reconciliation,
+no-overwrite recording writes and a batch report are implemented. The workflow has only
+been exercised with synthetic fixtures: no source set was approved or played,
+no batch captures were made, and no board test was performed. Any earlier
+local candidate entries remain unchanged and are not batch-accepted evidence.
+Phase 6B.6 now also has a PC-side local audio-dataset importer and readiness
+report. It accepts a metadata CSV plus local files, converts compatible source
+audio to mono 16 kHz PCM16 under the ignored `sources/imported` directory,
+rejects missing provenance, duplicate IDs/audio, known local overlaps and
+ESC-50 references, and fills only blank manifest slots. License,
+independence and label reviews remain pending; converted inputs are not board
+recordings and the tracker is not populated by import. The complete CNN/
+collection suite passed 66/66 and the AS2F receiver suite passed 11/11;
+syntax and `git diff --check` passed. The real readiness command reports zero
+prepared sources, 20 source slots and 20 board recordings remaining per class.
+No licensed source directory was supplied or imported, and no board capture
+was performed.
 
-## Phase 5: opt-in RW007 JOIN (five-minute ASSOCIATED state observed; network unverified)
+## Phase 5: RW007 Wi-Fi/IP connectivity (core milestones hardware-verified)
 - New user-reported hardware observation: the board reported
   `RW007 state=ASSOCIATED error=OK` without a state change during five minutes
   of continuous serial monitoring. Counters were `cb_seq=1`, `cb_trace=1`,
@@ -326,10 +363,11 @@ separate bounded TCP local-server connect/send/receive test.
 | Phase 2 Stage A software I2C probe | works on board (user-verified) | User verified 0x38 ACK, idle SCL=1/SDA=1, SCL half-period=5 us, and transaction duration=126 us. |
 | Phase 2 Stage B AHT21 driver | works on board (user-verified) | User verified on the board; firmware build and 6 native tests passed at implementation. |
 | ICM-20608-G | works on board (user-verified) | User verified on the board; I2C2 sensor build and 15 native tests passed after AP3216C decoding correction. |
-| AP3216C | decoding fixed, channels distinct; OPEN ISSUE: in a closed dark box about half of the samples showed ALS +256 counts, prox +16 and ir +4 together (likely a read/latch problem, unconfirmed). A debug build exists: `pio run -e rt_spark_ap3216c_debug`, not yet flashed. To revisit before final testing. | User reported the paired channel offsets in the closed dark box; raw-register diagnostic build is available but not yet flashed. |
+| AP3216C | works on board (user-verified in three controlled tests); burst-read problem corrected for those tests. | Production readings tracked individually addressed reads through normal light, darkness and light restoration; the old burst still repeated values. Occasional `mem=N` / `stop=N` comparisons and long-duration stability remain open. |
 | Phase 3 Stage A I2S3 + ES8388 bring-up | works on board (user-verified) | ES8388 READY; 50/50 DMA callbacks/s, overrun=0, Fs=16000.600 Hz; quiet floor about +/-100 counts, claps up to +/-6000, R is inverted copy of L. |
 | Phase 3 Stage B audio features + WAV dump | works on board (user-verified) | User saved 32000-byte PCM clips for clap, quiet-room, speech, music and cry-phone; quiet per-second RMS about 20-27 counts. |
-| RW007 SPI / identification, scan and association state | works on board (user-verified) | SPI2 /128 at 328125 Hz; INIT attempt 1 all-zero BAD_HEADER, attempt 2 success using sequence 1; GET_SN=32 bytes; GET_VSR=24 bytes; scan completed with 9 APs. User later observed `ASSOCIATED error=OK` unchanged for five minutes on the previously flashed JOIN diagnostic. DHCP/IP, TCP, TLS and backend connectivity remain unverified. |
+| Phase 5 RW007 Wi-Fi/IP connectivity | works on board (user-verified) | RW007 association, Ethernet ARP TX/RX, lwIP link UP, DHCP BOUND (`10.179.32.53`, subnet `255.255.255.0`, gateway `10.179.32.89`), ICMP ping 4/4 with 0% loss (20–1163 ms), and one TCP echo transaction passed. Latest separate DHCP runtime snapshot: free heap 23,064 B; worker HWM 406 words; TCP/IP HWM 372 words. DHCP/TCP reconnect, long-duration stability, TLS and application networking remain unverified. |
+| Phase 5 local TCP echo | works on board (user-verified) | One connection to laptop TCP/5001 completed; 17 bytes sent and echoed, connected callback=1, error callbacks=0, PCB ownership cleared, and Wireshark confirmed handshake/data/closure. Reconnect and soak behavior remain unverified. |
 | Hardware pin verification | in progress | User-confirmed HW V1.1 and Stage 1 PA9/PA10 USART1 and PF12 red LED behavior; remaining pin mappings are schematic-confirmed, not physically exercised. |
 | Hardware documentation | in progress | `docs/hardware-facts.md` records schematic mappings separately from user-confirmed physical facts. |
 
@@ -944,6 +982,1325 @@ ML work, Step 2B or fold-5 evaluation is authorized.
   No board upload occurred. AP3216C remains unresolved; DHCP/TCP/TLS remain
   unimplemented and unverified.
 
+## Phase 5 Step 1: RW007 Ethernet frame codec (software-only)
+- Added HAL-free station Ethernet envelope encode/decode helpers for RW007 data
+  type 1. The eight-byte envelope stores little-endian frame length and type;
+  decode requires an exact packet length and a complete 14-byte Ethernet header.
+  The payload is capped at 1,520 bytes (1,528 bytes including the envelope).
+- Encoding checks the padded output capacity before writing and clears four-byte
+  transfer padding. Decoding validates type, envelope and destination capacity
+  before copying; short buffers and malformed packets leave the destination
+  unchanged. The prior frame parser now shares these checks. SPI transport, JOIN,
+  credentials, and default release source selection are unchanged.
+- Native suite: **122/122 passed**, including fixed envelope bytes, padding,
+  maximum frame, malformed type/length, minimum/maximum lengths, short-buffer
+  canaries, `SIZE_MAX` rejection and in-place decode.
+- All five builds passed: `rt_spark_wifi_poc` and `_slow` RAM 37,880 B / flash
+  23,700 B each; `rt_spark_wifi_scan` 37,880 B / 24,892 B;
+  `rt_spark_wifi_join` 38,180 B / 29,976 B; `rt_spark` 36,508 B / 32,468 B.
+  The initial full PoC/slow/scan builds showed the existing unused
+  `join_attempted` warning; final incremental builds completed without warnings.
+- Software verification only: no Ethernet frame TX/RX was attempted on the
+  board. The codec does not establish installed RW007 firmware data-path support.
+  DHCP, lwIP, TCP/TLS, board flashing, commit and push remain out of scope.
+
+## Phase 5 Step 1b: Passive RW007 Ethernet RX census (software-only)
+- Extended the HAL-free codec tests across every frame length from 14 through
+  1,520 bytes, all four transfer-padding residues, overlapping encode/decode
+  buffers, and exact versus one-byte-short capacities.
+- Added a bounded HAL-free RX census. It counts frame-length ranges, minimum,
+  maximum and total bytes, up to eight EtherTypes, canonical zero padding and
+  padding inconsistencies. Structurally consistent frames under 60 bytes are
+  counted as runts and dropped, assuming the RW007 RX representation omits the
+  four-byte Ethernet FCS; that FCS detail remains unverified on hardware. All
+  other malformed lengths and padding remain errors.
+- Added opt-in `rt_spark_wifi_rx_diag`, derived from the existing JOIN
+  diagnostic environment. After a validated CONNECT state, it polls the
+  existing receive-only SPI path for up to 60 seconds, services the watchdog,
+  and reports bounded aggregate counters after exchanges have released the bus.
+  It sends no Ethernet frames and does not change JOIN behavior. The default
+  `rt_spark` environment remains unchanged.
+- Native suite: **127/127 passed**. All existing firmware environments and the
+  new RX diagnostic environment built successfully. Software-only; RW007 RX
+  framing and actual Ethernet traffic remain unverified on hardware. No board
+  upload, commit or push occurred.
+
+### Passive RX census follow-up
+- The census now records EtherTypes on every valid frame of at least 14 bytes,
+  including frames below 60 bytes. It also counts non-four-byte frame lengths,
+  ARP frames under 60 bytes, minimum/maximum ARP frame length, exact 42/60-byte
+  frames, and callback events 1, 2, 3 and other.
+- Correctly framed RX envelopes may contain either the exact declared length
+  or its four-byte-rounded length with zero padding. Short frames are counted
+  and dropped in the associated-link and post-disconnect receive paths. Bad
+  padding, malformed envelopes, invalid lengths and over-capacity packets are
+  still rejected. Census summaries report the first bad reason, received
+  length and advertised length as numbers; `4294967295` means the advertised
+  length was unavailable because the received length exceeded the RX buffer.
+- Native suite: **131/131 passed**. All six firmware builds passed:
+  `rt_spark_wifi_poc` 37,888 B RAM / 23,812 B flash;
+  `rt_spark_wifi_poc_slow` 37,888 B / 23,812 B;
+  `rt_spark_wifi_scan` 37,888 B / 25,060 B;
+  `rt_spark_wifi_join` 38,188 B / 30,128 B;
+  `rt_spark_wifi_rx_diag` 38,380 B / 32,364 B;
+  `rt_spark` 36,508 B / 32,468 B. The PoC, slow and scan builds retain the
+  existing unused `join_attempted` compiler warning; the other three builds
+  emitted no warning in their captured output. No firmware was uploaded.
+- Software verification only: passive RX framing, zero-padding behavior and
+  Ethernet traffic still need a controlled board observation. The usual
+  60-byte runt threshold assumes received frames omit Ethernet FCS; that
+  representation has not been verified on hardware. No DHCP, lwIP, Ethernet
+  transmission, ARP probe, commit or push occurred.
+
+### Passive RX census follow-up: bounded entry probe (software-only)
+- The previous 60-second census waited for pending data or a PG11 notification
+  before calling `Rw_Exchange`; therefore the observed `exchanges=0` showed that
+  this diagnostic had never polled the module, not that its RX queue was empty.
+- The census now records PG11, IRQ count, last IRQ tick and
+  `transport.pending` at entry and exit. It performs one receive-only
+  `Rw_Exchange` with a zero-length host payload at entry, regardless of IRQ or
+  pending state. The existing transport attempt, timeout, validation, buffer,
+  mutex and CS cleanup rules remain in force. A validated advertised pending
+  count continues through the existing bounded drain path.
+- Nonempty packets returned while the IRQ count remains unchanged increment
+  `packets_without_irq`; the summary distinguishes this from IRQ-associated
+  packets. Records are queued only after `Rw_Exchange` returns, outside CS and
+  SPI-mutex ownership. The entry probe is claimed once per census, and the
+  receive-only exchange does not send an Ethernet payload.
+- Native suite: **132/132 passed**, including one-shot probe claiming, the
+  zero-payload phase-1 header, and packet/no-packet/IRQ-change accounting.
+  All six builds passed: PoC and slow each used 37,888 B RAM / 23,812 B flash;
+  scan 37,888 / 25,060 B; JOIN 38,188 / 30,128 B; RX diagnostic 38,388 /
+  33,000 B; release `rt_spark` 36,508 / 32,468 B. The PoC, slow and scan builds
+  retain the existing unused `join_attempted` warning; no warning appeared in
+  JOIN, RX diagnostic or release build output. No firmware was uploaded.
+- This is software-tested only. The single probe may show whether module data
+  is available without an IRQ edge, but an empty response does not prove the
+  network is idle or that the module has no queued packets. Hardware behavior,
+  RX framing/FCS assumptions and IRQ-to-queue behavior remain unverified.
+  No Ethernet TX, ARP, DHCP, lwIP, credentials access, commit or push occurred.
+
+### Phase 5: one-shot RW007 ARP TX/RX diagnostic (software-only)
+
+Added the opt-in `rt_spark_wifi_arp_diag` environment on top of the existing
+slow JOIN diagnostic. Existing environments, the SPI transport and JOIN
+serializer are unchanged. A tracked example supplies zeroed local/gateway IP
+placeholders; the local `include/rw007_arp_diag_config.h` is Git-ignored and
+must be privately configured with the test network's reserved board address
+and actual gateway. No gateway is assumed or logged.
+
+The diagnostic obtains the station MAC through the existing MAC_GET command,
+then makes one bounded receive-only preflight exchange, drains only validated
+pending packets, and requires a valid phase-4 ready flag before sending one
+ARP request. It retains the `slave_rx_buf` count for diagnostics only. The
+pinned reference header names that count, but its C transfer routine does not
+consume it and does not establish its exact semantics. The pinned driver does confirm
+IRQ/queued-TX scheduling, SRDY flow control, four-byte transfer rounding and
+the follow-up empty read. `Rw_Exchange`, SPI mutex/CS cleanup, buffer bounds,
+and bounded retries remain in use. TX data is encoded only after preflight so
+the full-duplex clocks of receive-only reads cannot send stale JOIN bytes.
+
+The request is a 42-byte Ethernet/IPv4 ARP message padded to 60 bytes for TX.
+The RX matcher accepts the valid 42-byte frame with an exact envelope length,
+or its correctly zero-padded four-byte-rounded envelope; it does not impose a
+60-byte receive minimum. It validates the ARP fields and matches only a reply
+to the configured local/gateway pair. No packet bytes, addresses, MAC values
+or credentials are printed. The request is one-shot per boot, with a bounded
+two-second response window and 32 receive-exchange ceiling. This does not
+implement DHCP or prove TCP/TLS/backend connectivity.
+
+Native tests: **138/138 passed**. All ten firmware environments passed:
+`rt_spark` 36,508 B RAM / 32,468 B flash; `rt_spark_ap3216c_debug` 36,508 /
+34,744; `rt_spark_audio_debug` 36,508 / 32,540; `rt_spark_audio_wav` 68,536 /
+33,492; `rt_spark_wifi_poc` and `_slow` 37,888 / 23,812 each;
+`rt_spark_wifi_scan` 37,888 / 25,060; `rt_spark_wifi_join` 38,188 / 30,128;
+`rt_spark_wifi_rx_diag` 38,388 / 33,000; and `rt_spark_wifi_arp_diag`
+38,212 / 30,916. The ARP image uses 29.2% of the 128 KiB RAM region, including
+the configured FreeRTOS heap; no new dynamic allocation was added. Runtime
+free-heap margin for this new image is not measured until board testing.
+
+Software verification only. The new ARP image has not been flashed. A
+matching reply would demonstrate only the configured local Layer-2 ARP path;
+no reply would not distinguish an incorrect IP configuration, unsupported
+module TX/RX behavior, or network policy. No DHCP, lwIP, TCP, TLS, commit or
+push occurred.
+
+### ARP TX readiness gate correction
+
+The preflight TX gate now requires a fully validated phase-4 header (including
+magic and sequence) and SRDY only. A zero `slave_rx_buf` value no longer blocks
+the one-shot TX; the count remains available in diagnostics. The pinned driver
+uses SRDY for master-to-slave transfer sizing and does not inspect
+`slave_rx_buf`, so treating that count as a mandatory TX-capacity condition was
+unsupported by the reference and could reject a ready response.
+
+Regression coverage verifies SRDY=1 with zero RX buffers is ready, SRDY=0
+with a nonzero count is not ready, malformed headers are rejected, and sequence
+validation remains active. Native suite: **138/138 passed**. All ten firmware
+environments passed; the ARP image used 38,212 B RAM / 30,916 B flash. The
+release and diagnostic size figures are unchanged from the preceding ARP
+build. `git diff --check` passed with line-ending advisories only. This
+correction remains software-only and has not been flashed.
+
+### One-shot zero-sender RW007 gateway ARP probe (software-only)
+
+Added the separate opt-in `rt_spark_wifi_arp_zero_probe` environment; the
+existing `rt_spark_wifi_arp_diag` configured-address mode is unchanged. The
+new mode builds one 60-byte broadcast RFC 5227-form ARP Probe with the validated
+station MAC, SPA `0.0.0.0`, zero THA, and the gateway supplied through the
+ignored local ARP configuration. It requires no reserved board IP. It retains
+the existing one-attempt-per-boot claim, bounded preflight/drain, two-second
+receive window, 32-exchange ceiling, SPI transport, and watchdog servicing.
+
+The new matcher validates the station-Ethernet envelope and padding, ARP
+format/opcode, sender MAC consistency, configured gateway sender IP, station
+target MAC, and zero target IP. It accepts exact 42-byte replies and valid
+four-byte-rounded zero padding. Logs expose only numeric lengths/counters and
+TX/RX/validation statuses. The gateway MAC is not known beforehand, so the
+response match is diagnostic and does not authenticate gateway identity.
+
+Native tests: **141/141 passed**. All ten prior PlatformIO environments and
+the new probe environment built successfully. The new probe image uses
+38,232 B RAM and 33,784 B flash. Builds reported existing STM32Cube HAL
+unused-`Banks` warnings; PoC/slow/scan also reported the existing unused
+`join_attempted` warning. `git diff --check` passed with only Git's
+LF-to-CRLF working-copy advisories. This is software-only; no probe was sent and the image has
+not been flashed or tested on hardware. A matching gateway response would
+exercise this station-Ethernet TX/RX path; no reply remains inconclusive due
+to hotspot filtering or RX-delivery behavior. DHCP, TCP and TLS are not part
+of this test.
+
+### Zero-probe gateway configuration correction
+
+The first hardware run reported `INVALID_TARGET_CONFIG` because the ignored
+local ARP configuration still held its zero gateway placeholder. The
+zero-probe build reads `RW007_ARP_GATEWAY_IPV4` from
+`include/rw007_arp_diag_config.h`; the ARP builder correctly rejects an
+unspecified target IP. The ignored gateway setting now matches the
+user-confirmed hotspot gateway. Its private configuration contents are not
+recorded here. Native tests passed **141/141** and
+`rt_spark_wifi_arp_zero_probe` rebuilt successfully at 38,232 B RAM / 33,784 B
+flash. Software-only; no firmware upload or new hardware test was performed.
+
+### Phase 5: RW007 ARP preflight SRDY diagnostics (software-only)
+
+When ARP preflight returns `NOT_READY`, the logger now reports the raw
+phase-4 SPI header plus its validated phase, observed/expected sequence,
+SRDY, `slave_rx_buf`, `slave_tx_buf`, and phase-4 validation status. These
+fields are decoded from the last response retained by the transport; the
+existing SRDY transmit gate, SPI timing, JOIN path, ARP framing, and one-shot
+transmission flow are unchanged. Native tests passed **141/141**. The
+`rt_spark_wifi_arp_zero_probe` firmware built successfully at 38,232 B RAM /
+34,032 B flash. No flash or hardware test was performed.
+
+### Phase 5: RW007 receive-only ARP preflight readiness correction (software-only)
+
+The user-reported phase-4 response was valid at sequence 689/689 with SRDY=0,
+`slave_rx_buf=4`, and `slave_tx_buf=0`. The preflight uses a zero-length host
+payload, so requiring SRDY there was redundant. It now validates the phase-4
+header and sequence and drains pending responses without deciding TX readiness.
+The actual ARP exchange still requires SRDY from its own validated phase-4
+header before the transport clocks any nonempty host payload. The existing
+bounded retries reuse the exchange sequence and stop without payload clocks
+when SRDY remains clear. Native tests passed **141/141**; the
+`rt_spark_wifi_arp_zero_probe` build passed at 38,232 B RAM / 34,032 B flash.
+### Phase 5 follow-up: additional RW007 SRDY protocol review (software-only)
+
+The Gemini hypothesis is supported: the pinned driver's SRDY check is in the
+phase-4 payload-transfer sizing path, not a prerequisite for a separate
+receive-only preflight. Local preflight now accepts a valid phase-4 header
+without SRDY while retaining phase/magic/sequence checks. The actual
+nonempty-TX exchange independently validates its phase-4 header and refuses
+payload clocks when SRDY is clear, retrying within the existing three-attempt
+same-sequence bound. Received data from preflight and successful full-duplex
+TX exchanges continues through the existing packet-consumption and pending
+drain path; no extra polling or SPI timing change was introduced. Revalidation:
+native **141/141 passed**, `rt_spark_wifi_arp_zero_probe` built at 38,232 B RAM /
+34,032 B flash, and `git diff --check` passed with line-ending advisories only.
+No flash or hardware test was performed.
+
+### Phase 5: lwIP/FreeRTOS DHCP integration scaffold (software-only)
+
+- Added the opt-in `rt_spark_wifi_dhcp` PlatformIO environment, isolated from
+  the existing firmware and Wi-Fi diagnostic source filters. Its startup
+  initializes RW007 and station mode, adds a down Ethernet netif, and starts
+  the lwIP TCP/IP thread. DHCP is enabled in lwIP options but is not started;
+  this image does not JOIN or access local Wi-Fi credentials.
+- Vendored the selected upstream lwIP source subset at
+  `af676ca4fc19cdd4f2950a0ec3c8c2828ee7ef75` (`2.2.2-dev`, 2026-12-04), not
+  the older STM32CubeF4 2.1.2 or unpatched 2.2.1 release. The compiled subset
+  includes IPv4, ARP, UDP, ICMP, DHCP and Ethernet; TCP, IPv6, DNS, raw sockets,
+  netconn/sockets and unused applications are disabled or excluded. Upstream
+  IPv4/ARP input-length and DHCP option-chain bounds fixes are present.
+- Added a bounded FreeRTOS `sys_arch`: one mailbox up to eight entries, one
+  semaphore, one thread up to 4 KiB stack, and a 32 KiB FreeRTOS heap. The
+  RW007 netif uses a single bounded TX queue and single transport owner, keeps
+  TX Ethernet minimum-frame padding and four-byte SPI tail zeroing, validates
+  RX envelopes, and transfers pbuf ownership only when `tcpip_input` accepts.
+- Added HAL-free frame adapter tests for connected-state gating, padding,
+  packet/RX bounds and malformed envelope rejection. Native suite:
+  **146/146 passed**. `rt_spark` base build passed at **36,508 B RAM /
+  32,468 B Flash**. `rt_spark_wifi_dhcp` build passed at **56,592 B RAM /
+  39,728 B Flash** (43.2% of 128 KiB RAM and 3.8% of 1 MiB Flash; +20,084 B
+  RAM / +7,260 B Flash versus the base build). The configuration-dependent
+  Wi-Fi/ARP diagnostic environment was not built, to avoid reading the local
+  private credentials/configuration. Runtime FreeRTOS heap headroom is not
+  verified without a board run.
+- `LWIP_RAND()` currently maps to the C library `rand()` only while DHCP stays
+  inactive; replace it with an appropriate per-device source before enabling
+  DHCP. The next milestone must also connect JOIN/disconnect state to netif
+  link state and implement lease success/loss handling. No flash, commit,
+  push or hardware test was performed.
+
+### Phase 5: RW007-to-lwIP link integration (software-only; DHCP off)
+
+- Kept the DHCP environment isolated and extended its single `wifi-owner`
+  task to use the existing bounded scan/selection/JOIN protocol path when the
+  local credentials header is available. The worker now dispatches RW007
+  callbacks separately from station Ethernet frames and maps validated
+  association/disconnect outcomes to lwIP netif link changes. Credential
+  values, station MACs and frame bytes are not logged; JOIN payload and
+  temporary credential buffers are cleared after use.
+- Netif link-state changes are marshalled with `tcpip_callback`. A HAL-free
+  requested/applied link-state helper ensures delayed core callbacks apply
+  the newest request; TX/RX gates close immediately on disconnect or fault.
+  The existing one-frame TX queue, single SPI2 owner, `Rw_Exchange` SRDY check,
+  frame bounds, TX padding and pbuf ownership rules remain in place. No SPI
+  timing changes or DHCP start were added.
+- Replaced the scaffold's libc `rand()` mapping with STM32F407 HAL RNG output.
+  HAL RNG is enabled only in `rt_spark_wifi_dhcp`, initialized before lwIP,
+  checked for clock/seed errors, and fails closed on failure. DHCP remains
+  inactive.
+- Added native coverage for callback/Ethernet classification, requested-link
+  synchronization, association/disconnect frame gating and the existing
+  transport synchronization/error cleanup. Native suite: **149/149 passed**.
+  `rt_spark_wifi_dhcp` build passed at **57,548 B RAM / 44,652 B Flash**;
+  `rt_spark` passed at **36,508 B RAM / 32,468 B Flash**. The DHCP build uses
+  43.9% of 128 KiB linker RAM and 4.3% of 1 MiB Flash. FreeRTOS retains its
+  32 KiB heap, 4 KiB worker stack, and 2 KiB TCP/IP stack; actual free/minimum
+  heap and stack high-water marks require a board run.
+- `git diff --check` passed with only existing LF-to-CRLF working-copy
+  advisories. No flash, commit, push or hardware test was performed. First
+  DHCP activation remains **BLOCKED** pending one controlled board test of
+  JOIN/link transitions, RNG operation and runtime heap/stack headroom, plus
+  lease outcome/loss handling.
+
+### Phase 5 checkpoint: prepare lwIP hardware validation (DHCP remained off)
+
+- Added explicit successful RNG initialization and JOIN association logs.
+  Association transitions report the requested link change; the periodic
+  status now reports the applied lwIP link state separately, avoiding a
+  queued-callback log being mistaken for an applied transition.
+- Clarified runtime metric units: task stack high-water marks are words, heap
+  values are bytes, and worker lateness is milliseconds. DHCP remains
+  unstarted; the netif initializes down with zero addresses and the firmware
+  has no `dhcp_start()` call.
+- Documented the controlled upload and COM5 monitor commands in
+  `docs/wifi/lwip-dhcp-scaffold.md`. The upload was not run; no flash, commit,
+  push, credential/configuration access, or hardware test occurred.
+- Added a focused native regression for requested versus applied link state,
+  including a delayed callback update. Confirmed no `dhcp_start()` call exists
+  under `src/` or `include/`.
+- Validation: `python -m platformio test -e native` passed **149/149**;
+  `python -m platformio run -e rt_spark_wifi_dhcp` passed at **57,548 B RAM /
+  44,916 B Flash**; `git diff --check` passed with existing LF-to-CRLF
+  advisories. At this checkpoint, one controlled user-run hardware test was
+  still pending; the later hardware report below supersedes that status.
+
+### Phase 5: IPv4 DHCP lease acquisition (implemented; hardware results below)
+
+- Enabled DHCP after verified Wi-Fi association and applied lwIP link-up. The
+  start/stop, lease status and 30-second acquisition deadline run in lwIP core
+  context. A bound address is captured for status logging; timeout and
+  disconnect stop DHCP and clear IPv4 state. No DHCP retry loop is added.
+- DHCP output continues through the existing one-frame TX queue using a
+  zero-wait send; only the `wifi-owner` task performs SPI. RX retains bounded
+  frame decoding, nonblocking TCP/IP mailbox posting and pbuf ownership rules.
+  The existing SRDY, SPI timing, JOIN and ARP behavior were not changed.
+- The HAL RNG source remains enabled only in the DHCP environment; its
+  synchronous polling call has a 2 ms HAL timeout. The configured lwIP timeout
+  pool has eight entries for three cyclic timers and one acquisition timer.
+- Added lifecycle/frame regression coverage for association and applied-link
+  gating, DHCP Ethernet-frame handling, wrap-safe timeout, lease clearing and
+  disconnect. Native tests: **153/153 passed**. Builds: `rt_spark_wifi_dhcp`
+  **57,580 B RAM / 46,268 B Flash**; `rt_spark` **36,508 B RAM / 32,468 B
+  Flash**. `git diff --check` passed.
+- Pre-DHCP hardware baseline: 23,064 B free/minimum FreeRTOS heap, worker HWM
+  418 words and TCP/IP HWM 470 words. At this implementation checkpoint,
+  post-DHCP stack/heap headroom and the lease outcome still required a board
+  test; the subsequent report below supersedes that pending status. No flash,
+  commit, push or credential access occurred.
+
+### Phase 5 core Wi-Fi/IP hardware verification (user-reported)
+
+- RW007 association, Ethernet ARP TX/RX and lwIP link-up passed. DHCP reached
+  `BOUND` with IPv4 `10.179.32.53`, subnet mask `255.255.255.0`, and gateway
+  `10.179.32.89`.
+- ICMP ping returned **4/4 replies (0% packet loss)**. Reported latency ranged
+  from **20 to 1163 ms**; this is a single test result, not a stability claim.
+- Runtime snapshot: FreeRTOS free heap **23,064 B**, worker stack HWM
+  **406 words**, TCP/IP stack HWM **372 words**. The report does not include
+  minimum-ever heap or a long-duration measurement.
+- Core Phase 5 Wi-Fi/IP connectivity is complete for this reported run.
+  Long-duration stability, DHCP renewal and reconnect, TCP/TLS, and application
+  networking remain unverified. No source was changed, and no flash, commit or
+  push was performed for this documentation update.
+
+### Post-Phase 5: opt-in local TCP client test (software-only)
+
+- Added the separate `rt_spark_wifi_tcp_test` environment. It enables only the
+  lwIP raw TCP API on top of the existing DHCP/JOIN path; netconn, sockets, TLS,
+  DNS and application protocols remain disabled. The TCP client starts once,
+  only after association, applied lwIP link-up and DHCP `BOUND`.
+- The TCP/IP thread owns all TCP PCB operations through nonblocking
+  `tcpip_try_callback` requests. The existing `wifi-owner` remains the sole
+  SPI2 owner; TCP Ethernet output uses the existing zero-wait, one-frame queue.
+  The test exchanges one fixed bounded message, validates the byte-for-byte
+  echo, then closes after peer FIN. Connect/send/receive/close deadlines are
+  10/5/10/5 seconds with a 30-second overall cap. No packet contents, target
+  address, credentials or MAC address are logged.
+- Added HAL-free lifecycle tests for association/link/DHCP gating, bounded
+  phase timeouts, disconnect and PCB ownership cleanup. The Python laptop
+  server accepts one connection, binds only the selected interface address,
+  limits input to 64 bytes, and exits after one echo.
+- Native tests passed **159/159**. The unchanged `rt_spark_wifi_dhcp`
+  environment built at **57,580 B RAM / 46,268 B Flash**; the new
+  `rt_spark_wifi_tcp_test` environment built at **58,444 B RAM / 68,036 B
+  Flash** (+864 B RAM / +21,768 B Flash). No new FreeRTOS task or queue was
+  added. The existing DHCP hardware heap/stack measurements are not a runtime
+  measurement of this TCP-enabled image.
+- `git diff --check` passed. No firmware was uploaded and no TCP hardware test
+  was performed. Before a controlled test, copy the example to the ignored
+  local config header and set the laptop's current Wi-Fi IPv4; do not reuse the
+  previous DHCP address without checking it. Long-duration stability, TCP
+  reconnect, TLS and application networking remain unverified.
+
+### TCP connection diagnostics (software validation)
+
+- Added module-scope TCP counters and one `TCP diag:` line after the
+  callback-driven transaction reaches `COMPLETE` or `FAILED`. The line reports
+  connect call/return, connected/error callback counts, lwIP input and timeout
+  counts, and the first linkoutput queue result associated with the connect.
+  `syn_tx=0` (`ERR_OK`) represents queue acceptance, not completed SPI
+  transmission; `2147483647` means no result was captured.
+- Kept the DHCP environment TCP-disabled. Excluded the TCP-only module from the
+  default `rt_spark` source filter while retaining it in the opt-in TCP test
+  environment; this fixes the default build picking up raw-TCP code with
+  `LWIP_TCP=0`.
+- Native tests passed **159/159**. Five firmware environments passed:
+  `rt_spark` (36,508 B RAM / 32,468 B Flash), `rt_spark_wifi_join`
+  (38,188 B / 30,144 B), `rt_spark_wifi_arp_zero_probe` (38,232 B /
+  34,032 B), `rt_spark_wifi_dhcp` (57,580 B / 46,268 B), and
+  `rt_spark_wifi_tcp_test` (58,476 B / 68,468 B). `git diff --check` passed.
+- No firmware was uploaded and no hardware test was performed.
+
+### TCP connect-timeout investigation (read-only)
+
+- Traced the local `CONNECT_TIMEOUT` path and compared the TCP setup with the
+  supplied working reference. The local destination port is passed to
+  `tcp_connect()` in host byte order and lwIP converts it when building the TCP
+  header; no port byte-order defect was found.
+- Confirmed the local TCP-test environment uses `NO_SYS=0` and lwIP timers in
+  the FreeRTOS TCP/IP thread. The 10-second application timeout shows that the
+  timeout callback ran, but does not prove that the SYN reached the laptop.
+  `tx_bytes=0` counts acknowledged application payload and does not indicate
+  whether the handshake SYN was sent. The reported `err=0` is the application's
+  timeout-path value, not evidence that lwIP reported a transport error.
+- The supplied failure summary did not include the `TCP diag:` values or a
+  packet capture. No implementation defect or network-side cause is therefore
+  established. The `syn_tx` diagnostic is linkoutput-level, not proof of an
+  on-wire SYN; correlate it with RW007 transport status.
+- Recommended one-attempt Windows test: start the existing echo server on the
+  laptop's current Wi-Fi address, verify port 5001 is listening, and capture
+  `tcp.port == 5001` in Wireshark while collecting the board diagnostic and
+  `RW007 netif TX=NOT_SENT/UNCERTAIN` logs. A Windows-hosted hotspot is a useful
+  follow-up isolation test if the phone-hotspot path remains suspect. Do not
+  assume a fixed interface address or adopt the reference's `NO_SYS=1`
+  architecture.
+- No firmware, credentials, or private network configuration were changed or
+  inspected. No flash, commit, push, or hardware test was performed.
+
+### Phase 5 TCP echo hardware verification (user-reported)
+
+- RW007 was `ASSOCIATED`, lwIP link was `UP`, and DHCP was `BOUND`. The board
+  at `10.179.32.53` connected to the laptop at `10.179.32.59` on TCP port 5001.
+- The client completed with `failure=NONE`, sent 17 bytes and received the
+  exact 17-byte echo. The connected callback count was 1, error callback count
+  was 0, and PCB ownership was 0 after completion. The Python server reported
+  `rx_bytes=17 tx_bytes=17`; Wireshark confirmed the handshake, data exchange
+  and connection closure.
+- The earlier `CONNECT_TIMEOUT` was resolved after adding a narrowly scoped
+  Windows Firewall inbound rule. This is a user-reported result for this
+  network/test, not proof that other firewall or hotspot configurations work.
+- Core Phase 5 Wi-Fi/IP and one-shot TCP echo milestones are complete for the
+  reported hardware runs. DHCP renewal/reconnect, TCP reconnect, long-duration
+  stability, TLS and application networking remain unverified. No TCP-enabled
+  image heap/stack measurement was included in this report.
+
+### Phase 6 planning checkpoint (historical; superseded)
+
+- At this checkpoint, the AP3216C burst-read anomaly still awaited hardware
+  diagnostics. The later three-test result below supersedes that status and
+  verifies the correction for those controlled conditions.
+- Step 2A remains a PC-only development result: frozen CNN seed 2026 and
+  fold-4 validation; no firmware integration or MCU feasibility claim. Fold 5
+  remains sealed. The next proposed scope is the independent audio-classifier
+  hardware evaluation specified below, not Step 2B or cloud integration.
+
+### Phase 6A: AP3216C burst-read correction (hardware-verified in controlled tests)
+
+- User's hardware diagnostic showed `burst=Y` with repeated bytes in the
+  six-byte read, while `mem=N stop=N` showed that repeated-start and
+  STOP-separated bytewise reads agreed and returned distinct register values.
+  The production `AP3216C_Read()` had used one six-byte `I2C2_Read()` starting
+  at register `0x0A`, so it consumed the demonstrated problematic burst path.
+- In the [Lite-On AP3216C Rev0.86 datasheet](https://github.com/RT-Thread-packages/ap3216c/blob/master/ap3216c_datasheet.pdf),
+  the I2C read and combined-read diagrams (printed pages 9-10) describe a
+  register command and a single data byte;
+  they do not specify sequential register auto-increment for a multi-byte
+  read. This agrees with the board evidence. The repeated byte can explain
+  readings near 0 or 92 lux: six `0x01` bytes decode ALS as `0x0101` (257
+  counts), or 92.52 lux at 0.36 lux/count, although the actual ALS bytes in the
+  reported individual-read example were `0x0E 0x00`.
+- Production now reads registers `0x0A` through `0x0F` individually through
+  `I2C2_Read(..., 1)`. Each transaction continues to use the existing I2C2
+  mutex, and the six-byte decoder, public sensor API, bus configuration and
+  pin assignments are unchanged. The HAL-free reader propagates the first bus
+  error and has native tests for ordered per-register reads, the supplied
+  distinct-byte sample, repeated-burst interpretation, and stopping on error.
+- Validation: native tests **161/161 passed**;
+  `rt_spark_ap3216c_debug` built at **36,508 B RAM / 34,808 B Flash** and
+  `rt_spark` built at **36,508 B RAM / 32,516 B Flash**. Both builds emitted
+  only the existing STM32Cube HAL `Banks` unused-parameter warnings.
+  `git diff --check` passed.
+- User now reports three physical tests on the corrected RT-Spark STM32F407:
+  **A, normal lighting:** approximately 4.68–5.76 lux and production reads
+  agreed with individually addressed register reads; the old burst remained
+  repetitive. **B, dark:** readings fell to 0.00 lux and stayed there under
+  stable darkness, with `AP=OK` and `dropped=0`. **C, light restored:** readings
+  rose from 0.00 through 0.36 to approximately 6.12–7.20 lux and then remained
+  reasonably stable.
+- Diagnostic comparisons generally reported `burst=N`, `mem=Y`, `stop=Y`.
+  Occasional `mem=N` or `stop=N` readings remain unexplained. Across the
+  reported tests, audio DMA overrun was 0, available FreeRTOS heap was about
+  20,808 bytes, and no recurring false 92–184 lux jumps appeared. These are
+  bounded user-reported observations, not a long-duration stability result.
+- Mark the original burst-read issue corrected and hardware-verified for these
+  three controlled tests; retain the occasional diagnostic mismatches and
+  longer-duration validation as open. No firmware or ML files were changed for
+  this documentation update; no flash, commit or push occurred.
+
+### Phase 6B recommendation (historical; implementation recorded below)
+
+- The existing project specification calls for at least 20 unique unseen
+  positive and 20 unique unseen negative audio captures made through the board,
+  then evaluation with the frozen classifier. Keep this set local, independent
+  of prior experiments, and separate from ESC-50 fold 5.
+- At the time of this recommendation, the smallest next milestone was to freeze
+  the capture/evaluation protocol and
+  provide a bounded capture path long enough for the existing three-consecutive
+  window rule (which spans two seconds), then collect and score the 20+20 set
+  with preprocessing, seed, threshold and event rule unchanged. The then-current
+  opt-in WAV capture was one second. Phase 6B.2 below implements the bounded
+  two-second stream; independent classifier evaluation is still pending. Do not
+  train or tune on the independent set, access fold 5, or add cloud services.
+- This was a planning-only checkpoint. Hardware validation of longer-duration
+  sensor behavior remains a separate open item.
+
+### Phase 6B.2: bounded two-second audio stream (software-verified)
+
+- The opt-in `rt_spark_audio_wav` environment now captures exactly 200
+  consecutive 160-sample mono PCM16 blocks (left channel, 16 kHz nominal),
+  started by the existing debounced PC4 button. I2S3/I2S3ext, circular DMA,
+  and ISR task notifications are unchanged. The DMA callback still only
+  notifies the audio task; copying, state validation and queue operations run
+  in task context.
+- Replaced the one-second 32 KB clip buffer in the opt-in WAV path with a
+  four-entry fixed ring (1,296 B for four 324-byte block records). The audio
+  task owns producer reservations; the log task owns a queued slot until its
+  framed UART transfer finishes. A task notification wakes the log consumer
+  on capture start, each queued block and terminal state; ordinary log output
+  is deferred while streaming. There is no full 64 KB recording buffer and no
+  dynamic allocation in the capture path.
+- USART1 carries binary `AS2F` version-1 records with little-endian fields and
+  CRC-32: BEGIN (dimensions and sample rate), 200 BLOCK records (sequence,
+  count, PCM), then COMPLETE. Failure sends ABORT when UART remains available.
+  UART block transmission is bounded to 50 ms; at 921600 baud a 336-byte block
+  takes about 3.65 ms on the wire. The host accepts only valid framing, CRC,
+  sequence/count, BEGIN dimensions and COMPLETE, and atomically saves a WAV
+  only after complete validation. Startup console text is skipped with a
+  bounded marker scan. Output remains under ignored `data/audio/`.
+- The board aborts on DMA error/overrun, callback coalescing or missed block,
+  invalid sequence/block, queue full, incomplete capture after 3 seconds, or
+  UART failure. The host rejects malformed, duplicated, missing, oversized,
+  CRC-invalid, aborted, incomplete or timed-out streams; no partial WAV is
+  written as a valid sample.
+- Added HAL-free queue and frame codec tests plus `tools/test_capture_wav.py`.
+  Native tests passed **182/182**; host receiver tests passed **8/8**.
+  `rt_spark_audio_wav` built successfully at **38,176 B RAM / 35,836 B Flash**;
+  the isolated default `rt_spark` build remained **36,508 B RAM / 32,516 B
+  Flash**. Build output includes the existing STM32Cube HAL `Banks`
+  unused-parameter warnings in a clean WAV build. `git diff --check` passed
+  with Git LF-to-CRLF advisories only. Audio output remains Git-ignored.
+- Runtime queue occupancy, UART throughput under scheduler load, FreeRTOS
+  free/minimum heap, and audio/log task stack high-water marks are **not yet
+  measured on hardware**. No board recording, upload, flash, commit or push
+  was performed. Phase 6B.2 is software-verified only; do not treat it as
+  hardware validation or classifier evidence. The later controlled hardware
+  capture and UART-transfer verification is recorded in Phase 6B.3 below.
+
+### Phase 6B.3: controlled two-second capture and UART verification
+
+- User reports four consecutive successful two-second recordings from the
+  RT-Spark audio capture path. Each contained exactly **64,000 PCM bytes**;
+  AS2F framing and CRC validation passed, and the Python receiver saved all
+  four WAV files.
+- The original recording was reported audibly clear. The other three have not
+  yet been individually reviewed for audio quality. These results verify the
+  bounded two-second capture and UART transfer under this controlled run; they
+  do not verify CNN performance or general audio quality.
+- Runtime FreeRTOS heap/stack margins and long-duration reliability remain
+  open. No inference, training, firmware change, flash, commit or push was
+  part of this documentation update.
+- **Phase 6B.4 recommendation:** implement a separate offline, evaluation-only
+  tool for a locked manifest of local board WAVs. Apply the frozen seed-2026,
+  epoch-31 checkpoint, saved training normalization, threshold
+  `0.2567673921585083`, and unchanged preprocessing/event rule. A two-second,
+  16 kHz recording yields three one-second windows at starts 0, 8,000 and
+  16,000 samples; emit a clip event only when all three predictions meet the
+  threshold. Preserve per-window DC removal and the existing silence rejection
+  rule; a discarded/missing window resets the event and no partial window is
+  padded. Use the existing 20-positive/20-negative unique unseen recording
+  requirement, quality-review and lock labels before scoring, and report
+  coverage plus clip-level confusion metrics without tuning or retraining.
+  Keep the audio local and ESC-50 fold 5 sealed. `ml/evaluate_cnn.py` remains
+  fold-4-only; do not repurpose it by weakening its guard.
+- For the next user-controlled hardware validation, build/upload with
+  `py -m platformio run -e rt_spark_audio_wav -t upload`, close PlatformIO
+  Monitor, then run
+  `py tools/capture_wav.py --port COM5 --baud 921600 --label phase6b3_test`.
+  Press PC4 once after the receiver reports it is waiting. A valid run should
+  yield 200 ordered blocks, 32,000 samples / 64,000 PCM bytes and one
+  COMPLETE record; inspect the saved two-second WAV locally. Repeat one
+  deliberate interruption to confirm rejection. No classifier, training,
+  fold-5 evaluation or dataset labeling is part of this milestone.
+
+### Phase 6B.4: offline board-recording evaluator (implemented; independent set not evaluated)
+
+- Added `ml/evaluate_board_cnn.py`, a separate evaluation-only command pinned
+  to the frozen seed-2026, epoch-31 checkpoint, normalization, selection and
+  preprocessing artifacts, and threshold `0.2567673921585083`. The fold-4
+  guard in `ml/evaluate_cnn.py` remains unchanged.
+- The evaluator requires a locked manifest with at least 20 `cry` and 20
+  `non_cry` samples. It validates unique IDs and paths, local file containment,
+  file hashes, duplicate decoded PCM, and exact mono 16 kHz PCM16 two-second
+  WAVs. It reports per-window decisions, per-recording event decisions, and
+  window- and event-level confusion matrices, precision and recall. It does
+  not write audio, train, tune a threshold or modify model weights.
+- Synthetic tests cover manifest and WAV validation, artifact tampering,
+  event confirmation, threshold equality, scoring mode and report handling.
+  Validation passed: 29 CNN/evaluator tests, 11 preprocessing tests, Python
+  syntax compilation, CLI help and `git diff --check`.
+- No independent recordings were read or scored, and no fold-5 data was
+  accessed. Before evaluation, collect and individually review at least 20
+  unique unseen cry and 20 unique unseen non-cry recordings from the board
+  microphone, verify provenance/labels, then lock the manifest. Synthetic
+  tests do not establish classifier performance on board audio.
+- Example usage from the repository root in PowerShell, once the locked
+  manifest exists:
+
+  ```powershell
+  .\.venv-cnn\Scripts\python.exe -m ml.evaluate_board_cnn `
+    --manifest data\ml\board_eval\locked_manifest.json `
+    --artifacts data\ml\step2a `
+    --output data\ml\board_eval\report.json
+  ```
+
+- The output path must not already exist. Preserve runtime heap/stack margin,
+  long-duration capture reliability, and review of three Phase 6B.3 recordings
+  as open items. Keep ESC-50 fold 5 sealed.
+
+### Phase 6B.5: independent board-audio collection protocol (guide complete; independent collection not started)
+
+- Added [phase6b5-board-audio-collection.md](ml/phase6b5-board-audio-collection.md)
+  with a step-by-step protocol for sourcing, licensing, train/validation
+  leakage screening, acoustic playback through the RT-Spark onboard
+  microphone, use of the existing UART capture path, quality review, labels,
+  duplicate prevention, provenance and manifest locking.
+- The guide reflects the Phase 6B.4 evaluator's actual requirements:
+  `version: 1`, `locked: true`, unique IDs and paths, labels `cry` /
+  `non_cry`, WAV-file SHA-256 values, at least 20 samples per class, and
+  mono 16 kHz PCM16 with exactly 32,000 samples. It notes that evaluator
+  validation cannot establish licensing, consent, label correctness, source
+  independence or near-duplicate identity.
+- Added `ml/predict_board_practice.py` as a separate single-file command. It
+  reuses the frozen artifact loader, preprocessing, threshold and event rule;
+  validates the two-second WAV; and marks all output `INFORMAL PRACTICE ONLY`.
+  It does not read/write the locked manifest or modify the final evaluator.
+- Recommended sources are individually verified CC0/public-domain or
+  attribution-compatible recordings, or new consented recordings. The guide
+  excludes every ESC-50 source and instructs comparing candidates only against
+  frozen training/validation and prior-experiment records; it does not call
+  for opening fold 5 or running an all-fold audit.
+- **INFORMAL PRACTICE ONLY — not independent evaluation evidence.** The user
+  reports successful exercise of the RT-Spark microphone, UART capture, WAV
+  generation and PC-based frozen CNN inference on these three clips:
+
+  | Sample | Expected | Predicted |
+  |---|---|---|
+  | `practice_cry_001` | CRY | NON_CRY |
+  | `practice_cry_002` | CRY | CRY |
+  | `practice_noncry_001` | NON_CRY | NON_CRY |
+
+- These practice outcomes are not performance metrics and are not in the
+  independent manifest. The independent 20+20 collection has not started; the
+  final evaluator was not run on these clips. No firmware, training, model
+  weights or threshold changed. Keep data local under Git-ignored `data/`;
+  fold 5 remains sealed.
+
+### Phase 6B.5: five-window practice comparison (informal; exploratory only)
+
+- Added `ml/analyze_five_window_practice.py`, a separate command that only reads
+  `practice_*.wav` files in `data/audio/`. It validates each file as mono,
+  16 kHz, PCM16 and exactly two seconds, then uses the frozen seed-2026,
+  epoch-31 model, saved normalization, threshold `0.2567673921585083`, and
+  unchanged DC removal, silence filter and log-mel preprocessing.
+- The experiment scores five one-second windows at starts 0, 4,000, 8,000,
+  12,000 and 16,000 samples. It reports the unchanged baseline decision from
+  the 0/8,000/16,000 windows and compares four candidates: at least 3 of 5,
+  at least 4 of 5, all 5, and any 3 consecutive of 5. No rule was selected,
+  tuned or adopted.
+- Measured probabilities in window-start order and decisions:
+
+  | Practice WAV | Expected | Five probabilities | Baseline | 3/5 | 4/5 | 5/5 | 3 consecutive |
+  |---|---|---|---|---|---|---|---|
+  | `practice_cry_001` | CRY | 0.999998, 0.996929, 0.209179, 0.325588, 0.906923 | NON_CRY | CRY | CRY | NON_CRY | NON_CRY |
+  | `practice_cry_002` | CRY | 0.626824, 0.999979, 0.999822, 1.000000, 1.000000 | CRY | CRY | CRY | CRY | CRY |
+  | `practice_noncry_001` | NON_CRY | 0.094449, 0.008441, 0.001986, 0.000010, 0.000097 | NON_CRY | NON_CRY | NON_CRY | NON_CRY | NON_CRY |
+
+- In `practice_cry_001`, four of five windows were positive, including two
+  positive pairs separated by one negative window. The unchanged baseline
+  rejected it; 3-of-5 and 4-of-5 accepted it, while all-5 and 3-consecutive-
+  of-5 did not. This illustrates how a less-consecutive rule can bridge a
+  low-scoring interval, but cannot establish that the interval was a real
+  pause or that the event rule is more accurate.
+- Tests passed: CNN/evaluator/practice suite **36/36** and preprocessing suite
+  **11/11**. All three recordings were explicitly marked informal. Results are
+  not independent evidence: only three practice clips were used, overlapping
+  windows are correlated, and these observations cannot estimate false-alarm
+  or detection rates. A larger locked independent set is required before
+  considering any event-rule change. Frozen model, threshold, baseline event
+  rule, final evaluator and firmware were unchanged; fold 5 was not accessed.
+
+### Phase 6B.6: independent audio collection preparation (batch workflow implemented; collection not started)
+
+- Added `ml/board_audio_collection.py` to initialize and validate the local
+  `data/ml/board_eval/collection_tracker.csv`. Initialization created 20 `cry`
+  and 20 `non_cry` blank slots with recording ID, filename, original source ID,
+  source URL, creator, license, label, audio-quality status and uniqueness
+  status. The tracker path was verified ignored by Git.
+- Validation checks required columns and provenance, unique recording/source
+  IDs and filenames, valid labels/statuses, local paths, missing files,
+  duplicate decoded PCM, explicit practice-name rejection, and exact mono
+  16 kHz PCM16 WAV format with 32,000 samples. Eligibility requires approved
+  quality and unique status, with at least 20 eligible recordings per class.
+  The tracker does not collect audio, download sources, create a locked
+  evaluator manifest or run inference.
+- Added synthetic tests for tracker initialization/no-overwrite, a complete
+  20+20 fixture, missing files, duplicate source IDs, invalid labels,
+  malformed-duration WAVs, missing provenance, duplicate WAV/PCM, and practice
+  exclusion. Existing Phase 6B.5 instructions now direct collection through
+  this tracker; exact commands and the first manual source-screening/capture
+  steps are in the [Phase 6B.6 tracker guide](ml/phase6b6-collection-tracker.md).
+- Added `ml/batch_audio_collection.py` and the
+  [Phase 6B.6 batch guide](ml/phase6b6-batch-collection.md). It requires 40
+  existing tracker slots (20 per label), unique source IDs,
+  human approval of license/independence/label, local PCM16 source WAVs with
+  verified SHA-256, and 20 labels per class. It does not download sources or
+  infer that a source is independent.
+- The optional Windows workflow plays two-second source excerpts through the
+  default speaker while the operator presses the existing PC4 button. It
+  opens the existing AS2F receiver, verifies complete framing/CRC/sample
+  dimensions, rejects silence and duplicate decoded PCM, reports near-clipping
+  for human review, retries at most three times, and writes only board-returned
+  PCM. It populates the tracker with provenance but leaves audio quality
+  pending. Pause/resume, no-overwrite writes, interrupted WAV/checkpoint
+  reconciliation, calibration, dry-run, and accepted/rejected/remaining
+  reporting are covered. No firmware or UART command path changed.
+- The initialized batch manifest is now synchronized to the local tracker:
+  it remains 40 rows (20 per label), while the cry slot previously named
+  `cry_001` now uses `cry_021` and `sources/cry_021.wav`. The existing
+  `cry_001` tracker entry and recording were preserved; a blank `cry_021`
+  tracker row was added with pending review states and no provenance.
+  Structural validation confirmed unique IDs and matching labels across the
+  manifest and tracker without requiring source WAVs. No source was approved
+  and no inference or hardware capture was run.
+- Added `pyserial==3.5` to `ml/requirements-cnn.txt` for the batch workflow's
+  existing AS2F receiver dependency. Synthetic tests cover manifest and
+  provenance gates, source-vs-board audio separation, signal checks, bounded
+  retry/no-save behavior, pause/resume, crash recovery and no-overwrite.
+- Validation: complete `ml/tests_cnn` suite **56/56 passed**; AS2F receiver
+  suite **11/11 passed**; Python compilation passed; `git diff --check` passed.
+  No licensed sources were downloaded or approved by this workflow, no batch
+  was run, and the board was not tested. Existing local tracker entries were
+  preserved and are not upgraded by this batch tool.
+- No batch recordings were collected or copied. Practice audio is excluded
+  and remains outside the independent dataset. The frozen model, threshold,
+  three-window baseline, separate five-window practice experiment and final
+  evaluator are unchanged. No final evaluation or fold-5 access occurred.
+- Follow-up implementation adds `ml/board_dataset_import.py` and the
+  `--import-dataset` / `--validate-readiness` CLI modes. A local metadata CSV
+  can prepare source audio as mono 16 kHz PCM16 under ignored
+  `sources/imported/`; original files remain unchanged, existing manifest
+  entries are preserved, and all three source review statuses remain pending.
+  Import rejects missing provenance, duplicate IDs/audio, known local
+  practice/tracker/recording overlaps and ESC-50 markers without opening
+  ESC-50 files. Readiness reports zero prepared sources in the current local
+  manifest and remains blocked, with 20 source slots and 20 board recordings
+  needed per class. No dataset was provided or imported.
+- Follow-up validation: `ml/tests_cnn` **66/66 passed**; AS2F receiver tests
+  **11/11 passed**; Python compilation and `git diff --check` passed. No
+  firmware, frozen-model, threshold, evaluation, or capture changes were made.
+
+### Phase 6B.6 follow-up: 20 local cry sources prepared (human review pending)
+
+- Used the existing local Donate-a-cry corpus at
+  `C:\Users\Lenovo\Downloads\baby-monitor-test-audio\donateacry-corpus`.
+  Its README identifies ODbL 1.0 for the database and Database Contents
+  License 1.0 for individual contents. The local Git metadata identifies the
+  corpus source as `https://github.com/gveres/donateacry-corpus`. The donor
+  files were not modified.
+- Generated a metadata CSV from documented filenames/source information and
+  copied only 20 selected WAVs into the Git-ignored local staging directory
+  `data/ml/board_eval/sources/donateacry_staging/`. Each row uses the original
+  filename stem as its source ID, the corpus URL and stated license terms.
+  Creator is recorded as an unnamed corpus contributor; no individual creator
+  was invented. Filename UUIDs are documented as app-install identifiers,
+  not person identifiers. Selected four files from each of the five reason-tag
+  folders (`belly_pain`, `burping`, `discomfort`, `hungry`, `tired`), with one
+  file per app-install UUID. The five filename reason tags are retained as
+  unverified hints; all candidate labels and review statuses remain pending.
+- Screening used the importer's decoder and signal checks. All 20 selected
+  files passed the minimum two-second signal floor and had no detected near-
+  clipping. No exact full-audio or complete two-second-window duplicates were
+  found among them. The importer reported no detected local practice/board
+  overlap and no source metadata overlap; an additional exact one-second PCM
+  comparison against local `data/audio/` WAVs found no match. The importer
+  emitted five reference warnings because existing one-second local practice
+  WAVs are shorter than its normal two-second fingerprint minimum; the
+  one-second comparison covered those files. No ESC-50 fold data was opened.
+  The importer does not establish true source independence or verify the
+  corpus's contributor labels or legal terms; those reviews remain pending.
+- Ran the documented CLI through `ml/batch_audio_collection.py` and its
+  `ml/board_dataset_import.py` implementation. Actual result: **20 accepted,
+  0 rejected**, 20 cry source slots filled, 20 non-cry slots still blank.
+  `cry_021` was filled in its intended replacement-slot role. `cry_001` and
+  its existing recording were preserved. The tracker remained byte-for-byte
+  unchanged at 41 rows. All 20 manifest rows have license, independence and
+  label statuses `pending`; no board recordings were made and no source is
+  yet approved for playback or independent evaluation.
+- The converted assets are local mono PCM16 WAV at 16 kHz; all 20 files were
+  checked after import for presence and minimum two-second dimensions. The
+  generated metadata, staging copies, import report and converted sources are
+  Git-ignored under `data/`.
+- Verification: `.venv-cnn\Scripts\python.exe -m unittest discover -s ml/tests_cnn -q`
+  passed **66/66**. No application/firmware code changed,
+  no firmware was built or flashed, no final CNN evaluation ran, and fold 5
+  remained unopened.
+- Next: manually review each source's license terms, provenance, label and
+  independence before any playback; identify the separate non-cry sources;
+  then continue with the existing PC4-triggered batch capture workflow. Keep
+  all review fields pending until that review is complete.
+
+### Phase 6B.6 follow-up: 20 Mini Speech Commands non-cry sources prepared
+
+- The extracted folder contains 16,000 `.wav`-named entries, of which 8,000
+  are macOS `._` sidecars, not audio. The remaining 8,000 are organized into
+  eight command folders with 1,000 regular WAV files each. The local README
+  identifies this as an excerpt of Speech Commands and directs users to the
+  original for license information. Google's Speech Commands announcement
+  and TensorFlow's mini-dataset tutorial identify CC BY 4.0 and the official
+  mini archive; sources are linked in the metadata via the TensorFlow tutorial.
+- Generated
+  `data/ml/board_eval/sources/mini_speech_commands_staging/metadata.csv` and
+  20 exact two-second playback WAVs from 40 one-second original utterances.
+  Each playback candidate concatenates two different original recordings;
+  no source was repeated and no padding was added. The selection uses 40
+  distinct filename speaker IDs across the 20 pairs, five utterances from
+  each of the eight command folders. Metadata retains both original relative
+  filenames, speaker IDs, utterance indexes, command folders and source PCM
+  SHA-256 values. IDs follow the Speech Commands filename convention
+  (`speakerid_nohash_utterance`); speaker identity and utterance labels still
+  require human review.
+- Source screening excluded macOS sidecars, noncanonical/unreadable WAVs,
+  unexpected dimensions, near-clipped or silent samples, and duplicate source
+  PCM. Of 8,000 regular WAVs, 6,806 passed those technical screens. The
+  importer accepted all 20 composites and rejected none. Its report found no
+  metadata or local practice/board overlap. Five local one-second practice
+  files were below the importer's standard two-second reference limit; an
+  additional exact one-second PCM comparison against local `data/audio/`
+  files found no matches. These checks do not prove independent origins or
+  compare against every ESC-50 training recording; independence reviews
+  remain pending. No ESC-50 fold data was opened.
+- Imported **20 non-cry candidates, 0 rejected** into the existing blank
+  `non_cry` source slots. All 20 previously imported cry slots were checked
+  against their retained source metadata and remain populated. `cry_001` and
+  its WAV remain unchanged. The 41-row tracker remained byte-for-byte
+  unchanged. All 40 source entries have license, label and independence
+  reviews pending. The generated metadata, playback inputs, converted WAVs
+  and reports are ignored under `data/`.
+- The readiness function ran and reported 20 available sources per class,
+  zero source slots remaining, zero manifest validation errors, 40 human
+  reviews pending, and 20 board recordings still needed per class. It is not
+  ready for capture until the human reviews are complete; no board audio was
+  captured. ESC-50 fold 5 remained unopened and no CNN inference ran.
+- Verification: `.venv-cnn\Scripts\python.exe -m unittest discover -s ml/tests_cnn -q`
+  passed **66/66**. Imported non-cry WAVs were checked for
+  SHA-256 agreement and exact mono PCM16 16 kHz / 32,000-sample dimensions.
+- Preservation note: the existing batch CLI's `--import-dataset` branch does
+  not forward its `--report` argument to the importer. This run therefore
+  replaced the previous ignored `dataset_import_report.json`; a copy of the
+  current Mini Speech Commands report is saved as
+  `dataset_import_report_mini_speech.json`. The manifest, tracker and source
+  recordings were not overwritten. No application code was changed to fix
+  this CLI behavior in this data-preparation task.
+
+### Phase 6B.6: 40-source review triage (human approvals still required)
+
+- Read-only validation matched all 40 manifest source IDs to the two 20-row
+  metadata CSVs. Required attribution/source/license fields were present; all
+  source WAVs exist and match recorded SHA-256 values. The 40 prepared inputs
+  are mono PCM16, 16 kHz, and at least two seconds. The 40 Mini Speech
+  Commands originals also exist and match their PCM hashes; each is one second,
+  and the 40 filename-derived speaker IDs are distinct. No structural
+  validation errors or review rejections were reported.
+- The Donate-a-Cry README states ODbL 1.0 for the database and DbCL 1.0 for
+  its contents. ODbL governs database rights; DbCL grants content copyright
+  use subject to ODbL conditions. The source's uploader identities, clip-level
+  rights and reason tags are not independently verified. The Mini Speech
+  Commands tutorial identifies the mini archive as part of Speech Commands,
+  collected by Google and released under CC BY; each two-second candidate
+  combines two distinct one-second originals, with both original filenames,
+  speaker tokens and PCM hashes retained. Attribution adequacy and rights in
+  the selected recordings still require human confirmation.
+- Automated checks found distinct local source files and no checked local
+  practice/board PCM matches. This does not prove Donate-a-Cry UUIDs represent
+  distinct people, confirm clip labels, establish independence from all
+  training/practice material, or make each Mini composite an accepted
+  independent candidate. Human listening and provenance/overlap review remain
+  required for all 40 candidates.
+- Readiness: 20 sources per class, zero source slots remaining, zero
+  validation errors, 40 source reviews pending; 20 accepted board recordings
+  per class still needed. **No source is currently eligible for batch capture**
+  because license, label and independence statuses remain pending. No reviews
+  were approved automatically. Manifest, metadata, tracker and audio were
+  preserved; tracker remains 41 rows and `cry_001` remains approved for quality
+  with uniqueness pending. No tests were rerun for this read-only review; the
+  preceding import run recorded 66/66 CNN tests passing. No capture, inference,
+  fold-5 access or firmware action occurred.
+- License references checked: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
+  [DbCL 1.0](https://opendatacommons.org/licenses/dbcl/1-0/),
+  [TensorFlow Speech Commands tutorial](https://www.tensorflow.org/tutorials/audio/simple_audio),
+  and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+### Phase 6B.6: interactive source-label review workflow
+
+- Added `ml/review_audio_sources.py` and the
+  [source-review guide](ml/phase6b6-source-review.md). It displays the
+  recording label, original ID, source details, creator/attribution, license,
+  URL, review statuses and automated consistency/overlap findings, then plays
+  the prepared two-second WAV on Windows. The operator can approve/reject the
+  displayed label, skip it, or stop.
+- Reused the batch manifest/audio validator, Windows WAV playback, and dataset
+  readiness overlap scan. The offline license check compares each manifest row
+  with its local metadata CSV and known Donate-a-Cry or Speech Commands license
+  statement; it reports consistency only and never approves rights or
+  attribution. License and independence fields are left unchanged. Label
+  decisions alone update `label_review_status` plus the shared reviewer/date/
+  note fields; the tracker is read-only.
+- Updates are atomic and compare the manifest hash before saving. Source WAV
+  hashes are checked around playback; concurrent manifest changes cause the
+  review to stop instead of overwriting. The readiness check writes to a
+  temporary report path. It checks only known local overlap references and
+  ESC-50 markers; it does not access ESC-50 fold data or prove external source
+  independence.
+- Validation: `ml/tests_cnn` passed **70/70**; Python compilation, CLI help,
+  and `git diff --check` passed. A no-save preflight against the real manifest
+  checked all 40 metadata/license statements (40 matched), found zero known
+  local overlap records, and confirmed the manifest and tracker hashes stayed
+  unchanged. That smoke run used a no-op playback callback and quit before any
+  label decision; it did not play audio through a speaker.
+- Run the human review from repository-root PowerShell with
+  `\.venv-cnn\Scripts\python.exe -m ml.review_audio_sources --reviewer "Your Name"`.
+  The existing 40 source rows still need actual listening and separate license
+  and independence review; no actual label, rights, or independence status was
+  approved by this implementation or its smoke run. No capture, CNN inference,
+  fold-5 access or firmware action occurred.
+
+### Phase 6B.6: cry-label audio playback repair and rejected-source reassessment
+
+- Current manifest label status is **13 approved cry, 7 rejected cry, 0 approved
+  non-cry, and 20 rejected non-cry**. The 7 cry entries are the only cry rows
+  selected by the new `--label cry --rejected-only` review filter. A no-save
+  preflight exercised one temporary playback copy and confirmed the filter
+  selects 7; manifest and tracker hashes remained unchanged.
+- The old reviewer passed the prepared WAV directly to Windows playback at its
+  native 16 kHz level. All current prepared WAVs validate as mono PCM16 at
+  16 kHz. The 7 rejected cry files have zero near-clipped samples; their
+  measured peak range is about -34.6 to -1.6 dBFS. This does not establish
+  whether any remaining crackle is in the recording or speaker output. Review
+  playback now creates a temporary 48 kHz PCM16 copy, peak-limited to -9 dBFS
+  with at most 12 dB gain; it reports source peak/RMS and near-clipping, and
+  leaves the original WAV unchanged.
+- Rejected sources can be replayed with `p` and reassessed. `u` records a
+  human-declared unusable audio source with a required reason; `r` rejects the
+  label without asserting that the audio is unusable. Previous review notes are
+  retained and appended. License and independence states remain untouched, and
+  no label is automatically approved. No replacement was made because no cry
+  candidate has yet been confirmed unusable after the repaired playback.
+- Run only the remaining rejected cry candidates with
+  `\.venv-cnn\Scripts\python.exe -m ml.review_audio_sources --label cry --rejected-only --reviewer "Your Name"`.
+  Current count remains 13/20 approved cry labels, leaving a gap of 7 labels to
+  resolve; those may be reassessed and approved or, if explicitly found
+  unusable, replaced later using unused Donate-a-Cry provenance with review
+  states pending.
+- Validation: `ml/tests_cnn` passed **74/74**; playback-copy format/level,
+  replay, rejected-only filtering, history preservation, unusable marking,
+  manifest race protection and tracker preservation are covered. Python
+  compilation, CLI help and `git diff --check` passed. No speaker playback,
+  capture, training, inference, fold-5 access, firmware action, commit or push
+  occurred.
+
+### Phase 6B.6: replacement of rejected cry candidates (2026-12-09)
+
+- Replaced only `cry_014` and `cry_020` with two distinct unused Donate-a-Cry recordings. The existing importer accepted 2 candidates and rejected 0. The new source IDs are `7b0e160e-0505-459e-8ecb-304d7afae9d2-1437486974312-1.7-m-04-dc` (6.90 s) and `d6cda191-4962-4308-9a36-46d5648a95ed-1431159262344-1.7-m-04-bp` (6.82 s). Both originals are mono 8 kHz and were converted to mono PCM16 16 kHz; neither showed clipped or near-clipped samples, and both first-two-second signals were above the importer floor.
+- Metadata records the corpus source URL, contributor attribution (not individually identified), unverified filename/folder tags, and the README terms: Open Database License 1.0 for the database and Database Contents License 1.0 for individual contents. The two source IDs and app-installation UUIDs differ. Importer and readiness overlap checks found no exact local practice, tracker-recording, or manifest overlap. License, independence, and label reviews remain pending; distinct app-installation UUIDs do not establish distinct people or global source independence.
+- Each replacement row preserves the complete rejected manifest row in `replaced_source_history`; both old WAVs remain present with their original hashes. All other manifest rows are unchanged. The 41-row capture tracker and its SHA256 are unchanged.
+- Label status is now 18 approved cry, 2 pending cry, 0 approved non-cry, and 20 rejected non-cry. Readiness remains blocked for human source reviews; manifest validation reports no errors and no detected overlaps.
+- Review only the pending cry labels with `\.venv-cnn\Scripts\python.exe -m ml.review_audio_sources --label cry --reviewer "Your Name"`. The pending cry filter currently selects these two replacements. No label, license, or independence review was approved automatically. No CNN evaluation, ESC-50 fold access, firmware action, commit, or push occurred.
+
+### Phase 6B.6: provenance review and audio attribution (2026-12-09)
+
+- Added `ml/review_source_provenance.py` and extended the existing license
+  consistency check to include both Donate-a-Cry metadata CSVs, including the
+  replacement rows. The grouped review requires a rationale and exact typed
+  confirmation per dataset and review kind; it writes only the chosen license
+  or independence status, appends per-source history, preserves label history,
+  and checks manifest/tracker hashes around atomic updates. No review decision
+  was made in this task.
+- Expanded `docs/attribution.md` with the separate Donate-a-Cry ODbL 1.0
+  database / DbCL 1.0 contents declarations and Mini Speech Commands CC BY 4.0
+  attribution, transformations, original-ID treatment, and the remaining
+  rights/independence limits. The source-review guide now documents the
+  confirmation workflow and optional folds-1-to-4-only raw comparison.
+- Read-only provenance audit: 40/40 metadata/license statements matched (20
+  Donate-a-Cry, including both replacements; 20 Mini Speech Commands); all 40
+  original manifest IDs are distinct. Mini Speech Commands has 40/40 distinct
+  underlying source clips and 40/40 distinct speaker IDs. Donate-a-Cry has
+  20/20 distinct source IDs and installation UUIDs; UUID uniqueness is not
+  evidence of distinct people. There were zero known local practice/board exact
+  overlaps and zero source-ID matches against the 398 saved fold-4 validation
+  clips. An additional one-second exact-window scan covered 18 local WAVs; it
+  found no matches among fingerprintable audio, while 8 references could not
+  yield an eligible one-second window. The existing readiness scan reports five
+  local WAVs below its two-second minimum. `ESC50_ROOT` is unset, so raw
+  training/validation audio comparison was unavailable. Fold 5 was not accessed.
+- Readiness remains **blocked**: 40 sources have pending human reviews (license
+  and independence), source supply is 20/20 per class with no remaining source
+  slots, there are zero validation errors and zero detected overlaps, and 20
+  accepted board recordings per class remain to be captured. Cry and non-cry
+  labels remain as previously human-reviewed; this task changed no label
+  status. The 41-row tracker SHA256 remains
+  `a351e16075e3a8d80e477d872cf76f07748197aaf92a76d39f02c5216f34c384`; source
+  manifest SHA256 remains
+  `a3f2b32f41d05492ffea00f83b9afeac4c35692166e90427d3fe07b1417b4414`.
+- Preview the decisions without writes using
+  `\.venv-cnn\Scripts\python.exe -m ml.review_source_provenance --reviewer "Your Name" --audit-only`.
+  Start the guided human decisions by omitting `--audit-only`; with raw ESC-50
+  audio unavailable, independence approval requires explicit acknowledgment of
+  the limited comparison scope. No CNN evaluation, fold-5 access, board capture,
+  firmware action, commit or push occurred.
+
+### Phase 6B.6: final source-independence comparison (2026-12-09)
+
+- Located ESC-50 at
+  `C:\Users\Lenovo\Downloads\ESC-50-master\ESC-50-master`. Compared all 40
+  current manifest WAVs against 1,600 WAVs in folds 1-4 (400 per fold). The
+  comparison used project-resampled mono 16 kHz PCM: full two-second samples
+  and one-second candidate segments at 0, 0.5 and 1 second were searched as
+  exact contiguous matches at any offset. Matches: **0**; unreadable fold-1-to-4
+  WAVs: **0**. Fold 5 was not enumerated or opened.
+- The available local practice/board scan reported zero exact overlap findings;
+  saved fold-4 source-ID matches remain 0/398. The one-second scan covered 18
+  local WAVs with no matches among those yielding eligible windows; 8 could not
+  yield such a window, and the standard readiness scan has five references
+  below its two-second minimum. This leaves an exact-comparison limitation for
+  those references and does not rule out transformed, cropped, or re-recorded
+  overlaps.
+- No source review was changed. Labels and licenses are approved 20/20 per
+  class; independence is pending 20/20 per class. Final readiness is blocked
+  only on those 40 pending independence rows, with zero validation errors and
+  zero detected overlaps; source slots remaining are zero and 20 board
+  recordings per class remain to be captured. The manifest SHA256 remained
+  `a08f295e5349520674e22ff63efd5ecfdbb47b5ebaccc4931a814523498d9325`; the
+  41-row tracker SHA256 remained
+  `a351e16075e3a8d80e477d872cf76f07748197aaf92a76d39f02c5216f34c384`.
+- To record the human decisions after considering these results, run
+  `\.venv-cnn\Scripts\python.exe -m ml.review_source_provenance --reviewer "Your Name" --kind independence --esc50-root "C:\Users\Lenovo\Downloads\ESC-50-master\ESC-50-master"`.
+  The command rechecks folds 1-4, prompts separately for both dataset groups,
+  and does not approve automatically. It requires acknowledgment of the local
+  reference scan limitation before an independence approval. No training,
+  fold-5 access, flash, commit or push occurred.
+
+### Phase 6B.6: interactive board-capture quality review (2026-12-09)
+
+- Inspected `batch_report.json` and the collection tracker. The report is
+  `complete` with 40 technical capture passes, zero rejected captures, zero
+  remaining slots, and 40 captures pending human review. The tracker has 41
+  rows: the 40 batch captures are pending quality review and marked unique;
+  `cry_001` remains outside this batch and unchanged.
+- Added `ml/review_board_captures.py`. It reuses the source manifest validator,
+  Windows WAV playback and the existing level-limited 48 kHz temporary playback
+  copy. It checks the capture report, source metadata, tracker and PCM hashes;
+  asks a human to confirm label/content, audibility, severe distortion and
+  unintended playback/room contamination; and exposes approval only when all
+  criteria pass. Rejections require a reason. It updates only
+  `audio_quality_status`; decisions append to the separate local
+  `capture_quality_review_history.json`. It does not modify WAVs, provenance,
+  labels, uniqueness, batch report or non-batch tracker rows.
+- Added the PowerShell workflow to the batch collection guide. Read-only
+  `--audit-only` preflight passed: 40 matching report/tracker/WAV entries, 20
+  cry and 20 non-cry; no playback or writes were performed. Current accepted
+  reviewed captures are 0/20 per class; all 40 remain pending.
+- Independent CNN evaluation is not ready. The current tracker validator also
+  reports the preserved `cry_001` row as quality-approved while uniqueness is
+  still pending, and `locked_manifest.json` does not exist. The reviewer prints
+  these results after the human review; it does not lock a manifest or run the
+  evaluator. No tests, CNN evaluation, training, fold-5 access, firmware,
+  hardware, commit or push action occurred.
+- Start listening from repository-root PowerShell with
+  `\.venv-cnn\Scripts\python.exe -m ml.review_board_captures --reviewer "Your Name"`.
+
+### Phase 6B.6: PC4-timing capture retake preparation (2026-12-09)
+
+- Archived all 41 existing board WAVs and snapshots of `batch_sources.json`,
+  `collection_tracker.csv`, `batch_report.json`, and
+  `capture_quality_review_history.json` under
+  `data/ml/board_eval_capture_archives/pc4_timing_retake_20261209T045934Z_593f9e14`.
+  The archive index records SHA-256 and byte length for every archived file;
+  all 45 indexed files verified. The archive is outside `board_eval/recordings`
+  and is not referenced by the capture tracker.
+- Reset only the five explicitly rejected recordings `cry_004` through
+  `cry_008`: their old WAVs remain in the archive, their active files were
+  removed to permit fresh captures, tracker provenance/capture fields are
+  blank with audio quality and uniqueness pending, and their batch results are
+  `remaining` with a fresh three-attempt allowance. The 41-row tracker remains
+  intact. All other active recordings, including approved `cry_001`,
+  `cry_002`, and `cry_003`, remain in place. The approved source manifest and
+  seven-event review history are byte-for-byte unchanged.
+- Updated the collector prompt and capture guide to say: press PC4 exactly
+  once after playback starts and before it ends; do not press after playback
+  finishes. Resume preserves the existing technical-capture review status for
+  retained recordings so the capture reviewer can still validate the full
+  active batch after the five retakes.
+- Readiness checks: source preparation reports ready, with all 40 source
+  reviews approved, no source validation errors, and no detected overlaps.
+  Capture/evaluation readiness remains incomplete: two batch captures
+  (`cry_002`, `cry_003`) are approved and unique, leaving 18 cry and 20 non-cry
+  recordings to approve. `cry_001` remains blocked by pending uniqueness.
+  `ml.board_audio_collection --validate` correctly fails while the five reset
+  slots have no active WAV/provenance and the class minimums are unmet. The
+  source dry-run and source readiness commands pass; no CNN evaluation or
+  training, fold-5 access, hardware action, commit, or push occurred.
+- Resume the five missing captures from repository-root PowerShell with
+  `\.venv-cnn\Scripts\python.exe -m ml.batch_audio_collection --run --resume --port COM5 --baud 921600 --max-attempts 3`.
+
+### Active inference cry confirmation update (2026-12-10)
+
+- The active `predict_board_practice` inference path now confirms cry when
+  either adjacent pair is positive: `(W1 AND W2) OR (W2 AND W3)`. Positives
+  still mean score `>= 0.2567673921585083`. Three-window segmentation, silence
+  filtering, log-mel features, normalization and CNN weights are unchanged.
+  A sample-position gap or filename boundary resets adjacency, so skipped
+  silent/discarded windows and separate recordings cannot form a pair.
+- Fold-4 evaluation, locked-board evaluation and the five-window experiment's
+  baseline call `confirmed_clips_three_consecutive` explicitly. Their
+  historical three-consecutive rule and saved results remain reproducible.
+- Focused tests passed: **43/43** across `test_cnn`, `test_board_practice`,
+  `test_board_evaluation` (synthetic fixtures), and `test_five_window_practice`.
+  `git diff --check` passed.
+- SHA-256 comparison passed for all 69 protected files checked: 41 original
+  board WAVs, the locked manifest, `cnn_evaluation_final.json`, and all files
+  under `data/ml/step2a`. No evaluation was run on the locked recordings. The
+  previously cited 10% retrospective recall projection was not recalculated;
+  it remains a projection, not new independent evaluation evidence or a
+  complete solution. Fold 5 was not accessed; no training, commit or push
+  occurred.
+
+### Standalone pretrained YAMNet-derived inference (2026-12-10)
+
+- Added `ml/pretrained_cry_inference.py` as a development-only LiteRT path for
+  the pretrained INT8 model. It uses YAMNet-compatible 16 kHz log-mel patches,
+  runtime input quantization parameters, and output-logit dequantization before
+  softmax and summing class probabilities 19 and 20. The input contract is a
+  mono 16 kHz PCM16 WAV; automatic resampling/channel mixing is not provided.
+- Added isolated tests for frontend shape and range, PCM scaling, padding,
+  quantization, output interpretation, fake-interpreter tensor behavior, and
+  actual LiteRT inference with a generated synthetic 440 Hz WAV. Result:
+  **8/8 passed** using `.venv-cry`.
+- The new score is not an accuracy result. No locked board recordings, ESC-50,
+  original CNN, active event-confirmation code, or historical evaluation report
+  were accessed or changed. The pretrained model artifact was read-only during
+  synthetic inference. No training, hardware action, commit, or push occurred.
+
+### Pretrained cry model: ESC-50 development evaluation (2026-12-10)
+
+- Added a fold-limited WAV converter and development evaluator. Only ESC-50
+  folds 1-3 audio paths are opened; 44.1 kHz mono WAVs are converted in a
+  temporary directory to 16 kHz PCM16 using the SciPy polyphase resampler.
+  Existing standalone model preprocessing and weights are unchanged.
+- Before dataset scoring, the model's actual INT8 output was independently
+  dequantized with its output scale/zero point, softmaxed over 521 logits, and
+  classes 19+20 summed. This matched `ml.pretrained_cry_inference` exactly on a
+  synthetic patch (absolute score delta 0.0). The documented output contract is
+  521 raw INT8 logits with this class-probability sum as the cry score.
+- Folds 1-2 supplied 800 threshold-selection clips (16 cry, 784 noncry). Their
+  maximum-F1 candidate was 0.50. Metadata inspection found two source IDs shared
+  with fold 3 (`131943`, `134049`); the corrected run excluded those fold-3 WAVs
+  before opening them. The source-disjoint fold-3 set contains 398 clips (8 cry,
+  390 noncry across 49 negative categories). The per-file CSV has 1,198 rows.
+- On fold 3, the pre-listed 0.10 candidate yielded TN=381, FP=9, FN=0, TP=8
+  (F1=0.640, recall=1.000). The folds-1/2-selected 0.50 threshold yielded
+  TN=390, FP=0, FN=7, TP=1 (F1=0.222, recall=0.125), showing threshold
+  instability. Fold 3 is held out by ESC-50 source ID from threshold selection,
+  but cross-dataset overlap with AudioSet/private model sources is unverified;
+  this is not a strict independent accuracy estimate or board validation.
+- Results and attribution are in
+  `reports/pretrained_cry_dev/esc50_folds1-3_20261210T032355Z/`. The earlier
+  1,200-row run is retained with a correction note because it included the two
+  shared-source fold-3 clips. ESC-50 CC BY-NC 3.0 terms and individual clip
+  attribution are recorded; no WAVs are copied into the report.
+- Focused tests: **14/14 passed**, including the existing standalone inference
+  tests, score interpretation, candidate-threshold confusion matrices, fold
+  gating and source-ID exclusion. `git diff --check` passed. The locked board
+  recordings, manifest, original CNN evaluation report, fold 4/5 audio, active
+  event rule and model artifact were not modified. No training, firmware,
+  hardware, commit or push occurred.
+
+### Phase 6 application coordination (2026-12-10)
+
+- Audited the current default firmware and separate RW007 DHCP diagnostic. The
+  default image already starts AHT21, AP3216C/ICM20608, microphone DMA/features,
+  logging and status LED tasks. The DHCP image was a separate `main()` and had
+  no reconnection loop or application event transport. The firmware has no
+  CNN/YAMNet runtime, LCD driver, buzzer task or general button task.
+- Split `AppTasks_Create()` from scheduler startup so an opt-in
+  `rt_spark_phase6` build can start the existing sensor/audio/log/LED tasks and
+  the existing RW007/lwIP owner under one FreeRTOS scheduler. The existing
+  `rt_spark` and standalone Wi-Fi diagnostic profiles remain available.
+- Added a 16-entry fixed RAM event buffer for sensor/audio/Wi-Fi state changes.
+  When full it discards the oldest entry and increments a visible drop counter;
+  consumers must peek and acknowledge only after delivery. No network protocol
+  was added, so this buffer currently retains events but does not transmit them.
+- Added a provider-based cry-inference interface that remains disabled unless
+  an implementation is installed and explicitly marked approved. There is no
+  embedded classifier provider, no classifier-to-alert path is active, and no
+  alert can be generated from an unapproved provider. The existing adjacent-two
+  event-confirmation rule and Python ML files were not changed.
+- Expanded runtime diagnostics to include stack high-water marks for all five
+  app tasks, minimum/free heap, logger and audio-stat queue drops, and event
+  buffer occupancy/drops. The health line also reports maximum sensor/audio
+  queue delay and event residence time through acknowledgement. Sensors,
+  audio, Wi-Fi, and logging continue as separate tasks; network operations
+  remain in the lower-priority Wi-Fi owner.
+- Verification: `python -m platformio test -e native` passed **187/187**;
+  `python -m platformio run -e rt_spark` passed (36,828 B RAM, 33,428 B flash);
+  `python -m platformio run -e rt_spark_phase6` passed (61,012 B RAM,
+  65,300 B flash); the standalone `rt_spark_wifi_dhcp` compatibility build
+  passed (57,580 B RAM, 46,268 B flash). PlatformIO emitted only existing
+  unused-parameter warnings
+  from the STM32 HAL flash driver. Build success does not establish runtime
+  heap headroom or board behavior; neither image was flashed.
+- Remaining Phase 6 blockers: Wi-Fi auto-reconnect after link loss is not
+  implemented; application-level event transport and its security/protocol
+  remain undecided; the embedded cry classifier is unavailable/unvalidated;
+  display, buzzer, and UI button tasks are absent; integrated scheduling,
+  memory headroom, and sensor/audio behavior still require board testing. No
+  locked recordings, manifest, ESC-50 audio, ML evaluation reports or model
+  weights were read or changed. No training, flash, commit or push occurred.
+
+### Phase 6 network event delivery (2026-12-10)
+
+- Added an opt-in FreeRTOS sender task for the existing 16-entry application
+  event buffer. It waits for RW007 link and DHCP readiness, sends one fixed-size
+  HTTP POST at a time over the existing lwIP raw-TCP stack, and acknowledges
+  only the matching queue head after complete HTTP response headers with a 2xx
+  status. Connection errors, non-2xx replies, malformed/oversized responses,
+  and timeouts leave the event queued.
+- Request size is capped at 320 bytes and response parsing at 256 bytes. The
+  sender uses a 5-second default deadline (configurable up to 30 seconds),
+  retries after 1, 2, and 4 seconds, then uses a 30-second retry cooldown.
+  Retries continue at that capped interval so events remain eligible after a
+  prolonged outage. The task has priority 1 and a 320-word stack; it does not
+  run in microphone or sensor task context.
+- Backend IPv4 address, port, path, and timeout are set through the ignored
+  local `include/network_event_config.h`, copied from
+  `include/network_event_config.example.h`. Delivery is disabled by default.
+  Added a small Python development receiver at `tools/network_event_receiver.py`;
+  it returns HTTP 204 and deduplicates sequence IDs in memory for its process
+  lifetime. This transport is plain HTTP with no authentication or TLS.
+- Verification: `python -m platformio test -e native` passed **194/194**;
+  `python -m unittest tools.test_network_event_receiver` passed **2/2**.
+  `rt_spark` built at 36,828 B RAM / 33,428 B flash;
+  `rt_spark_wifi_dhcp` built at 57,580 B / 46,268 B;
+  combined `rt_spark_phase6` with delivery disabled built at 61,796 B /
+  81,196 B; the enabled sender compile with a temporary documentation-only
+  placeholder endpoint built at 62,792 B / 87,640 B. The enabled build adds
+  996 B of statically reported RAM; its task requests another 1,280 B stack
+  plus the FreeRTOS task control block from heap at runtime. The temporary
+  ignored configuration was removed. PlatformIO build success does not verify
+  runtime heap headroom or backend communication.
+- The user-reported prior sensor, microphone, FreeRTOS, RW007 association,
+  DHCP, and event-buffer hardware results remain the baseline; this new sender
+  has not been flashed or hardware-tested. Remaining checks are board heap
+  measurement with delivery enabled, end-to-end delivery against a reachable
+  development receiver, outage/reconnect behavior, and backend idempotency.
+  Delivery is at-least-once if the receiver accepts an event but its response
+  is lost; production TLS/authentication and durable storage are not provided.
+  No sensor/audio/ML code or rules, recordings, manifests, or historical
+  evaluations were changed. No commit or push occurred.
+
+### Phase 6 Wi-Fi and DHCP recovery (2026-12-10)
+
+- Updated the existing `wifi_worker` to keep draining RW007 protocol exchanges
+  while disconnected, accept a new JOIN only after finalizing the prior attempt,
+  and retry scans/association with 1, 2, 4, 8, 16, then capped 30-second
+  backoff. Initial JOIN failures and later hotspot outages now return to the same
+  recovery path without resetting the MCU, recreating the netif, or adding a
+  FreeRTOS task.
+- Added lwIP-core DHCP retries for `START_FAILED` and `TIMED_OUT` using the
+  existing netif and TCP/IP callback/timer context. Retry and acquisition timers
+  are cancelled on disconnect or DHCP BOUND, and the lifecycle prevents duplicate
+  retry scheduling. Existing event queue and success-only acknowledgement
+  behavior are unchanged.
+- Added native cases for initial/second JOIN, disconnect cycles, stale callbacks
+  while no JOIN is active, retry deadlines/backoff, DHCP start failure/timeout,
+  and event retention until successful acknowledgement.
+- Verification: `python -m platformio test -e native` passed **197/197**;
+  `python -m platformio run -e rt_spark_phase6` succeeded at **62,808 B RAM**
+  and **89,060 B flash**. Compared with the enabled network-event build before
+  this change, linker-reported static RAM increased 16 B and flash increased
+  1,420 B. The reconnect logic adds no FreeRTOS task, queue, or dynamic
+  FreeRTOS-heap allocation; DHCP timers use lwIP's existing timeout pool. The
+  configured FreeRTOS heap remains 32 KiB. Runtime heap and recovery behavior
+  still require board verification.
+- No board upload or hardware test was performed. The RW007 callback wire format
+  contains no JOIN generation token, so the firmware rejects stale CONNECT
+  callbacks while no attempt is active; a callback delayed until a later
+  ASSOCIATING attempt cannot be distinguished from that attempt using the
+  current protocol. No recordings, manifests, ML models, or historical reports
+  were accessed or changed. No commit or push occurred.
+
 ### Phase 6 Wi-Fi recovery and event delivery hardware verification
 
 - The user reports successful RT-Spark hardware tests of automatic RW007
@@ -955,3 +2312,136 @@ ML work, Step 2B or fold-5 evaluation is authorized.
 - Software verification remains `python -m platformio test -e native` at
   **197/197 passed** and `python -m platformio run -e rt_spark_phase6` at
   **62,808 B RAM / 89,060 B flash**. Hardware outcomes above are user-reported;
+  they were not independently exercised in this session.
+
+### Phase 6 LCD integration investigation (2026-12-10)
+
+- Read-only inspection of the ST7789V3 reference confirmed an 8-bit parallel
+  interface through FSMC bank 3 (NE3), with A18/PD13 selecting command versus
+  data at 0x68000000 and 0x68040000. Its generic RGB565 drawing primitives are
+  potential starting points; its storage-product `SAFE`/`RISK` screens must
+  not be reused for cry-monitor status.
+- The current STM32CubeF4 1.28.3 PlatformIO package contains the SRAM/FSMC HAL
+  driver, but the project HAL configuration does not enable `HAL_SRAM_MODULE_ENABLED`
+  or include its header. No LCD driver or display task is currently in the
+  Phase 6 source set.
+- The schematic LCD pins listed in `docs/hardware-facts.md` do not overlap the
+  current sensor buses, I2S3/I2S3ext, RW007 SPI2, USART1, or SDIO pins. The
+  reference `board_pins.h` also contains a PA7 LED-matrix mapping that differs
+  from this project's documented PA8 mapping; its pin header must not be copied.
+  The reference FSMC init additionally configures unused PD7, and its comment
+  points to a separate `board_lcd_fsmc.c` that is absent from that repository.
+- Proposed integration: enable the HAL SRAM module in the Phase 6 build; add a
+  single-owner ST7789 driver and a priority-1 display task; feed it bounded
+  sensor/audio/Wi-Fi status events; redraw only dirty rows at a capped rate;
+  use no framebuffer. Show `CRY DETECTION UNAVAILABLE` until an approved
+  inference provider is active. Keep LCD initialization failure non-fatal.
+- Remaining hardware checks: verify panel reset/backlight polarity and visible
+  orientation, command/data offset, RGB/BGR order, panel row offset, FSMC write
+  timing against the actual panel, and audio/network behavior during repeated
+  bounded display updates. The reference repository is MIT-licensed; any port
+  must retain its attribution and permission notice.
+- No firmware code, tests, board state, or build configuration changed during
+  this investigation. No build, flash, commit, or push was performed; the plan
+  awaits approval before implementation.
+
+### Phase 6 LCD integration software implementation (2026-12-10)
+
+- Added an ST7789V3 8-bit FSMC bank-3 driver using only the LCD pins listed in
+  `docs/hardware-facts.md`. The adapted Lab 4 FSMC setup and command/window
+  operations retain their MIT attribution and notice. The display uses RGB565,
+  the NE3/A18 command and data addresses, and conservative asynchronous timing
+  values (address setup 4, address hold 2, data setup 12 HCLK cycles).
+- Enabled the STM32Cube SRAM HAL only in the Phase 6 LCD build. The low-priority
+  DisplayTask is the sole LCD owner and updates at a fixed one-second period
+  with `vTaskDelayUntil()`. It draws only changed text rows and uses no
+  framebuffer. Initialization waits yield to other tasks; LCD init failure
+  leaves the rest of the application running.
+- LogTask remains the sole consumer of existing sensor/audio queues and
+  publishes one latest-value status snapshot through a length-one overwrite
+  queue. Wi-Fi transitions update a short critical-section-protected status
+  value. Existing sensor queues, Wi-Fi/DHCP recovery, HTTP delivery, and event
+  buffering logic are otherwise unchanged. Optional display allocation occurs
+  after the Wi-Fi worker is created. It is skipped below 7 KiB free heap,
+  budgeting up to 3 KiB for display allocation and preserving a 4 KiB reserve.
+  The display task stack is 384 words (1,536 bytes).
+- The LCD shows temperature, humidity, ambient light, Wi-Fi state, audio
+  monitoring state, and `CRY DETECTION` / `UNAVAILABLE`. Invalid and stale
+  readings have explicit states; the UI does not report a normal or safe
+  condition.
+- Software verification: `python -m platformio test -e native` passed
+  **205/205 tests**; `python -m platformio run -e rt_spark_phase6` succeeded at
+  **62,936 B RAM / 92,856 B flash**. Relative to the preceding recorded Phase 6
+  build, this is +128 B image RAM and +3,796 B flash. Runtime display task and
+  queue storage use the FreeRTOS heap and will be measured by the existing
+  heap log and display task high-water mark after board testing.
+- No board flashing or hardware test was performed. Before accepting LCD
+  operation, check visible orientation/color order and row offset, reset and
+  backlight polarity, FSMC write timing on the panel, and audio/sensor/Wi-Fi
+  behavior during display updates. No commit or push occurred.
+
+### Phase 6 local LED, buzzer, and button controls (2026-12-11)
+
+- Replaced the blink-only output task in `rt_spark_phase6` with a single
+  controls task that owns PF11/PF12 and PB0. Outputs are initialized inactive
+  before output mode is enabled; the common-anode LEDs are written active-low
+  and the active buzzer active-high. Non-Phase-6 profiles retain the prior LED
+  task.
+- Added the HAL-independent `local_controls` state machine. NORMAL requires
+  fresh, valid AHT21, AP3216C, ICM20608 and audio status, plus RW007 association,
+  lwIP link-up and DHCP BOUND. Failed, unknown, missing or stale measurements,
+  audio warning/overrun/fault, disconnected Wi-Fi, DHCP failure or stale
+  connectivity status select FAULT. ALERT is supported only for an explicit
+  unique validated event ID; no current producer supplies one, and no cry
+  inference or fabricated alert is connected. The display continues to report
+  `CRY:UNAVAILABLE`.
+- Buttons use one 10 ms polling owner, 30 ms stable-input debounce, one action
+  per press, and release-to-rearm. A button held at startup is ignored until
+  released, including the optional WAV long-press action. LEFT acknowledges
+  only the current alert ID, DOWN toggles audible
+  mute, RIGHT starts a bounded nonblocking LED/buzzer self-test, and UP is
+  reserved. Faults and alerts override self-test output; mute and acknowledge
+  leave visual indicators active.
+- The optional `rt_spark_audio_wav` profile retains its standalone PC4 capture
+  behavior. If WAV dumping is enabled together with Phase 6 controls, the
+  controls task owns PC4: a short RIGHT press runs self-test and a one-second
+  hold requests WAV capture from AudioTask, avoiding concurrent GPIO polling
+  and buzzer contamination during a capture.
+- Extended the existing status snapshot with ICM and DHCP/link readiness plus
+  local state/mute. LogTask remains the snapshot publisher and DisplayTask the
+  only LCD writer. No sensor queues or event-buffer semantics changed.
+- Software verification: native suite **221/221 passed**;
+  `rt_spark_phase6` built at **63,072 B RAM / 94,892 B flash**;
+  `rt_spark_audio_wav` built at **38,500 B RAM / 36,772 B flash** and baseline
+  `rt_spark` at **36,828 B RAM / 33,428 B flash**. A temporary Phase 6 + WAV
+  build also passed at **64,736 B RAM / 97,904 B flash**; its temporary
+  PlatformIO environment was removed after verification. Relative to the
+  preceding Phase 6 LCD build, the Phase 6 image increased 136 B RAM and
+  2,036 B flash. The controls task uses the existing 256-word (1,024-byte)
+  output-task stack allocation. No task or queue was added; the existing
+  length-one display mailbox item grew by 32 bytes. The loop performs no
+  dynamic allocation. Runtime free-heap and stack watermark remain board
+  measurements. Builds reported only existing unused-parameter warnings in
+  the STM32Cube HAL flash driver.
+- No firmware was flashed or hardware-tested. Verify LED polarity/color,
+  buzzer sound and mute, button debounce/actions, self-test cancellation, and
+  PC4 behavior on the applicable WAV-debug image. No ML artifact, dataset,
+  classifier, Wi-Fi recovery behavior, credential, commit or push was changed.
+
+### Phase 6 LCD, local controls, and network hardware validation (user-reported, 2026-12-11)
+
+- The user reports that the ST7789V3 physically displayed readings. RIGHT
+  (PC4) triggered the red/blue LED and buzzer self-test, and DOWN (PC1) muted
+  and unmuted the buzzer.
+- During a Wi-Fi outage, the red and blue fault LEDs alternated. Reconnecting
+  Wi-Fi restored the normal LED state without resetting the board. The RW007
+  associated and DHCP assigned an address.
+- The development HTTP receiver printed 12 event records with contiguous
+  sequence numbers 0 through 11. RT-Spark reported `events=0/0` after delivery.
+- At approximately 600 seconds uptime, free heap was 9,384 bytes. Audio DMA
+  reported zero overruns; log and audio queues reported zero drops.
+- These observations validate the listed LCD, local-control, reconnection,
+  DHCP, and event-delivery behaviors in that run; they do not establish that
+  every Phase 6 requirement is complete. LEFT (PC0) acknowledgement with a
+  real alert has not been physically verified. Cry inference remains disabled
+  and unavailable. Long-duration reliability testing is not complete.

@@ -1,5 +1,18 @@
 # Third-party references
 
+## Phase 6 ST7789V3 LCD
+
+The LCD command/window handling and FSMC bank-3 configuration in
+`src/lcd_st7789.c` are adapted from
+[BCA182 Laboratory 4 Activity: Smart Indicator](https://github.com/aliii1231/BCA182-Laboratory4-Activity-smart-indicator-),
+Copyright (c) 2026 Ali Tabrani Ismael, MIT License. The upstream project is
+MIT-licensed; its notice is retained in the adapted source file. This project
+uses only the LCD portions, and selects pins from
+[`docs/hardware-facts.md`](hardware-facts.md). The reference's product-specific
+screens and its unrelated pin mappings are not included.
+The MIT permission and warranty notice is preserved in
+[`licenses/ST7789-Lab4-MIT.txt`](../licenses/ST7789-Lab4-MIT.txt).
+
 ## RW007 transport and identification
 
 Reference: [RT-Thread-packages/rw007 at

@@ -13,6 +13,13 @@
 #include "sensor_task.h"
 #include "swi2c.h"
 #include "usart1_log.h"
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+#include "display_status.h"
+#include "display_task.h"
+#endif
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+#include "local_controls.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +28,13 @@
 #define LOG_TASK_STACK_WORDS  512U
 #define LOG_QUEUE_LENGTH      8U
 #define LOG_MESSAGE_LENGTH    128U
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+#define DISPLAY_TASK_STACK_WORDS 384U
+#define DISPLAY_MINIMUM_FREE_HEAP_BYTES 7168U
+#endif
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+#define LOCAL_CONTROLS_TASK_STACK_WORDS 256U
+#endif
 
 #ifndef AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH
 #define AUDIO_DEBUG_CONTINUE_ON_VERIFY_MISMATCH 0
@@ -35,11 +49,20 @@ static QueueHandle_t i2c2_sensor_queue;
 static QueueHandle_t audio_stats_queue;
 static QueueHandle_t audio_verify_queue;
 static AudioTaskContext audio_task_context;
-static TaskHandle_t led_task_handle;
+static TaskHandle_t output_task_handle;
 static TaskHandle_t log_task_handle;
 static TaskHandle_t aht21_task_handle;
 static TaskHandle_t i2c2_sensor_task_handle;
 static TaskHandle_t audio_task_handle;
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+static QueueHandle_t display_status_queue;
+static TaskHandle_t display_task_handle;
+static DisplayStatus display_status;
+static volatile DisplayWifiState pending_display_wifi_state;
+static volatile DisplayNetworkState pending_display_network_state;
+static volatile uint32_t pending_display_network_timestamp_ms;
+static LocalControlsSnapshot pending_local_controls;
+#endif
 static AppEventBuffer app_event_buffer;
 static volatile uint32_t log_messages_dropped;
 static uint32_t max_aht_queue_latency_ticks;
@@ -57,6 +80,158 @@ static uint8_t seen_ap_status;
 static uint8_t seen_audio_state;
 static uint32_t previous_audio_overruns;
 
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+static LocalControls local_controls;
+
+static void LocalControlsHardwareInit(void)
+{
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOF_CLK_ENABLE();
+
+    /* Set safe electrical levels before enabling output drivers. */
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_11 | GPIO_PIN_12, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, GPIO_PIN_RESET);
+
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = GPIO_PIN_11 | GPIO_PIN_12;
+    gpio.Mode = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOF, &gpio);
+
+    gpio.Pin = GPIO_PIN_0;
+    HAL_GPIO_Init(GPIOB, &gpio);
+
+    gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5;
+    gpio.Mode = GPIO_MODE_INPUT;
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOC, &gpio);
+
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_11 | GPIO_PIN_12, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, GPIO_PIN_RESET);
+}
+
+static uint8_t LocalControls_ReadPressedButtons(void)
+{
+    uint8_t pin_high_mask = 0U;
+    if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_5) == GPIO_PIN_SET)
+        pin_high_mask |= LOCAL_BUTTON_UP_MASK;
+    if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_1) == GPIO_PIN_SET)
+        pin_high_mask |= LOCAL_BUTTON_DOWN_MASK;
+    if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_0) == GPIO_PIN_SET)
+        pin_high_mask |= LOCAL_BUTTON_LEFT_MASK;
+    if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_4) == GPIO_PIN_SET)
+        pin_high_mask |= LOCAL_BUTTON_RIGHT_MASK;
+    return LocalControls_DecodeActiveLow(pin_high_mask);
+}
+
+static void LocalControls_WriteOutputs(const LocalControlsSnapshot *snapshot)
+{
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_12,
+                      snapshot->red_on != 0U ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_11,
+                      snapshot->blue_on != 0U ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0,
+                      snapshot->buzzer_on != 0U ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
+static void LocalControlsTask(void *argument)
+{
+    (void)argument;
+    TickType_t last_wake = xTaskGetTickCount();
+    const TickType_t interval = pdMS_TO_TICKS(LOCAL_CONTROLS_POLL_MS);
+    const uint32_t start_ms = (uint32_t)(((uint64_t)last_wake * 1000U) /
+                                         configTICK_RATE_HZ);
+    DisplayStatus status_snapshot;
+    LocalControlsSnapshot output_snapshot;
+    LocalControls_Init(&local_controls, LocalControls_ReadPressedButtons(),
+                       start_ms);
+    (void)App_LogMessage("Local controls task started; cry alerts disabled");
+
+    for (;;)
+    {
+        const TickType_t now_ticks = xTaskGetTickCount();
+        const uint32_t now_ms = (uint32_t)(((uint64_t)now_ticks * 1000U) /
+                                           configTICK_RATE_HZ);
+        taskENTER_CRITICAL();
+        status_snapshot = display_status;
+        taskEXIT_CRITICAL();
+
+        uint32_t faults = LocalControls_HealthFaults(&status_snapshot, now_ms);
+        LocalControls_Update(&local_controls, faults, now_ms,
+                             &output_snapshot);
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+        const uint8_t right_button_is_wav_capture = 1U;
+#else
+        const uint8_t right_button_is_wav_capture = 0U;
+#endif
+        const uint8_t actions = LocalControls_PollButtons(
+            &local_controls, LocalControls_ReadPressedButtons(), now_ms,
+            right_button_is_wav_capture);
+        LocalControls_ApplyActions(&local_controls, actions, now_ms);
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+        if ((actions & LOCAL_ACTION_WAV_CAPTURE) != 0U)
+            (void)AudioWav_RequestStart();
+#endif
+
+        faults = LocalControls_HealthFaults(&status_snapshot, now_ms);
+        LocalControls_Update(&local_controls, faults, now_ms,
+                             &output_snapshot);
+        LocalControls_WriteOutputs(&output_snapshot);
+        taskENTER_CRITICAL();
+        pending_local_controls = output_snapshot;
+        taskEXIT_CRITICAL();
+
+        vTaskDelayUntil(&last_wake, interval);
+    }
+}
+#endif
+
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+static uint32_t DisplayTicksToMilliseconds(TickType_t ticks)
+{
+    return (uint32_t)(((uint64_t)ticks * 1000U) / configTICK_RATE_HZ);
+}
+
+static void PublishDisplayStatus(void)
+{
+    DisplayStatus snapshot;
+    DisplayWifiState wifi_state;
+    DisplayNetworkState network_state;
+    uint32_t network_timestamp_ms;
+    LocalControlsSnapshot controls_snapshot;
+    taskENTER_CRITICAL();
+    wifi_state = pending_display_wifi_state;
+    network_state = pending_display_network_state;
+    network_timestamp_ms = pending_display_network_timestamp_ms;
+    controls_snapshot = pending_local_controls;
+    DisplayStatus_SetWifi(&display_status, wifi_state);
+    DisplayStatus_SetNetwork(&display_status, network_state,
+                             network_timestamp_ms);
+    DisplayStatus_SetLocalControls(
+        &display_status, controls_snapshot.state,
+        controls_snapshot.fault_mask, controls_snapshot.active_alert_id,
+        controls_snapshot.alert_acknowledged, controls_snapshot.muted,
+        controls_snapshot.self_test_active);
+    snapshot = display_status;
+    taskEXIT_CRITICAL();
+    if (display_status_queue != NULL)
+        (void)xQueueOverwrite(display_status_queue, &snapshot);
+}
+
+static void LogDisplayTaskHealth(void)
+{
+    if (display_task_handle != NULL)
+    {
+        USART1_Log("Display task stack HWM=%lu words",
+                   (unsigned long)uxTaskGetStackHighWaterMark(
+                       display_task_handle));
+    }
+}
+#endif
+
 static void UpdateMaxLatency(uint32_t *maximum, uint32_t timestamp_ticks)
 {
     const uint32_t now = (uint32_t)xTaskGetTickCount();
@@ -67,12 +242,22 @@ static void UpdateMaxLatency(uint32_t *maximum, uint32_t timestamp_ticks)
 
 static void LogSensorRecord(const SensorRecord *record)
 {
-        char temperature[20];
+    char temperature[20];
     char message[LOG_MESSAGE_LENGTH];
     const uint64_t age_ms =
         ((uint64_t)record->ticks_since_last_good * 1000U) / configTICK_RATE_HZ;
     UpdateMaxLatency(&max_aht_queue_latency_ticks,
                      (uint32_t)record->timestamp_ticks);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    taskENTER_CRITICAL();
+    DisplayStatus_SetEnvironment(&display_status,
+                                 record->status == SENSOR_STATUS_OK,
+                                 record->temperature_x100,
+                                 record->humidity_x100,
+                                 DisplayTicksToMilliseconds(
+                                     record->timestamp_ticks));
+    taskEXIT_CRITICAL();
+#endif
 
     if (seen_aht_status == 0U || previous_aht_status != (uint8_t)record->status)
     {
@@ -116,6 +301,17 @@ static void LogI2C2SensorRecord(const I2C2SensorRecord *record)
     char ir_field[20];
     UpdateMaxLatency(&max_i2c2_queue_latency_ticks,
                      (uint32_t)record->timestamp);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    taskENTER_CRITICAL();
+    DisplayStatus_SetLight(&display_status,
+                           record->ap_status == SENSOR2_OK,
+                           record->lux_x100,
+                           DisplayTicksToMilliseconds(record->timestamp));
+    DisplayStatus_SetMotion(&display_status,
+                            record->icm_status == SENSOR2_OK,
+                            DisplayTicksToMilliseconds(record->timestamp));
+    taskEXIT_CRITICAL();
+#endif
     if (seen_icm_status == 0U ||
         previous_icm_status != (uint8_t)record->icm_status)
     {
@@ -178,6 +374,21 @@ static void LogAudioStats(const AudioStatsRecord *record)
 {
     UpdateMaxLatency(&max_audio_queue_latency_ticks,
                      (uint32_t)record->timestamp_ticks);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    DisplayMonitorState display_monitor = DISPLAY_MONITOR_STARTING;
+    if (record->state == AUDIO_STATE_READY && record->overruns == 0U)
+        display_monitor = DISPLAY_MONITOR_READY;
+    else if (record->state == AUDIO_STATE_WARNING ||
+             (record->state == AUDIO_STATE_READY && record->overruns != 0U))
+        display_monitor = DISPLAY_MONITOR_WARNING;
+    else if (record->state == AUDIO_STATE_FAULT)
+        display_monitor = DISPLAY_MONITOR_FAULT;
+    taskENTER_CRITICAL();
+    DisplayStatus_SetMonitor(&display_status, display_monitor,
+                             DisplayTicksToMilliseconds(
+                                 record->timestamp_ticks));
+    taskEXIT_CRITICAL();
+#endif
     if (seen_audio_state == 0U || previous_audio_state != (uint8_t)record->state)
     {
         AppTasks_RecordEvent(APP_EVENT_AUDIO_STATE, (int32_t)record->state);
@@ -465,6 +676,34 @@ void AppTasks_RecordEvent(uint8_t type, int32_t value)
     taskEXIT_CRITICAL();
 }
 
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+void AppTasks_UpdateDisplayWifiState(DisplayWifiState state)
+{
+    taskENTER_CRITICAL();
+    pending_display_wifi_state = state;
+    if (state == DISPLAY_WIFI_CONNECTED)
+        pending_display_network_state = DISPLAY_NETWORK_ASSOCIATING;
+    else if (state == DISPLAY_WIFI_DISCONNECTED)
+        pending_display_network_state = DISPLAY_NETWORK_DISCONNECTED;
+    else if (state == DISPLAY_WIFI_FAULT)
+        pending_display_network_state = DISPLAY_NETWORK_FAULT;
+    else
+        pending_display_network_state = DISPLAY_NETWORK_ASSOCIATING;
+    pending_display_network_timestamp_ms =
+        DisplayTicksToMilliseconds(xTaskGetTickCount());
+    taskEXIT_CRITICAL();
+}
+
+void AppTasks_UpdateDisplayNetworkState(DisplayNetworkState state,
+                                        uint32_t timestamp_ms)
+{
+    taskENTER_CRITICAL();
+    pending_display_network_state = state;
+    pending_display_network_timestamp_ms = timestamp_ms;
+    taskEXIT_CRITICAL();
+}
+#endif
+
 void AppTasks_GetEventBufferStats(uint8_t *pending, uint32_t *dropped,
                                   uint32_t *max_residence_ticks)
 {
@@ -510,6 +749,7 @@ uint8_t AppTasks_AcknowledgeEvent(uint32_t expected_sequence)
     return result;
 }
 
+#if !defined(PHASE6_APP_INTEGRATION) || !PHASE6_APP_INTEGRATION
 static void LedTask(void *argument)
 {
     (void)argument;
@@ -525,6 +765,7 @@ static void LedTask(void *argument)
         vTaskDelayUntil(&last_wake, interval);
     }
 }
+#endif
 
 static void LogTask(void *argument)
 {
@@ -585,12 +826,15 @@ static void LogTask(void *argument)
             {
                 LogAudioStats(&audio_record);
             }
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+            PublishDisplayStatus();
+#endif
         }
 
 #if !AUDIO_WAV_DUMP
         const TickType_t uptime_ticks = xTaskGetTickCount();
-        const UBaseType_t led_stack_watermark =
-            uxTaskGetStackHighWaterMark(led_task_handle);
+        const UBaseType_t output_stack_watermark =
+            uxTaskGetStackHighWaterMark(output_task_handle);
         const UBaseType_t log_stack_watermark =
             uxTaskGetStackHighWaterMark(log_task_handle);
         const UBaseType_t aht_stack_watermark =
@@ -605,12 +849,12 @@ static void LogTask(void *argument)
         AppTasks_GetEventBufferStats(&pending_events, &dropped_events,
                                     &event_residence_ticks);
 
-        USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM LED=%lu Log=%lu AHT21=%lu I2C2=%lu Audio=%lu words | queue drops log=%lu audio=%lu events=%u/%lu | max latency ms AHT=%lu I2C2=%lu Audio=%lu Event=%lu | reset=%s",
+        USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM OUT=%lu Log=%lu AHT21=%lu I2C2=%lu Audio=%lu words | queue drops log=%lu audio=%lu events=%u/%lu | max latency ms AHT=%lu I2C2=%lu Audio=%lu Event=%lu | reset=%s",
                    (unsigned long)uptime_ticks,
                    (unsigned long)(uptime_ticks / configTICK_RATE_HZ),
                    (unsigned long)xPortGetFreeHeapSize(),
                    (unsigned long)xPortGetMinimumEverFreeHeapSize(),
-                   (unsigned long)led_stack_watermark,
+                   (unsigned long)output_stack_watermark,
                    (unsigned long)log_stack_watermark,
                    (unsigned long)aht_stack_watermark,
                    (unsigned long)i2c2_stack_watermark,
@@ -628,13 +872,16 @@ static void LogTask(void *argument)
                    (unsigned long)(((uint64_t)event_residence_ticks *
                                     1000U) / configTICK_RATE_HZ),
                    reset_cause);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+        LogDisplayTaskHealth();
+#endif
 #else
         const TickType_t uptime_ticks = xTaskGetTickCount();
         if (((uptime_ticks - last_status) >= pdMS_TO_TICKS(1000U)) &&
             (AudioWav_IsBusy() == 0U))
         {
-            const UBaseType_t led_stack_watermark =
-                uxTaskGetStackHighWaterMark(led_task_handle);
+            const UBaseType_t output_stack_watermark =
+                uxTaskGetStackHighWaterMark(output_task_handle);
             const UBaseType_t log_stack_watermark =
                 uxTaskGetStackHighWaterMark(log_task_handle);
             const UBaseType_t aht_stack_watermark =
@@ -648,12 +895,12 @@ static void LogTask(void *argument)
             uint32_t event_residence_ticks;
             AppTasks_GetEventBufferStats(&pending_events, &dropped_events,
                                         &event_residence_ticks);
-            USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM LED=%lu Log=%lu AHT21=%lu I2C2=%lu Audio=%lu words | queue drops log=%lu audio=%lu events=%u/%lu | max latency ms AHT=%lu I2C2=%lu Audio=%lu Event=%lu | reset=%s",
+            USART1_Log("uptime=%lu ticks (%lu s) | heap free=%lu B | heap min=%lu B | stack HWM OUT=%lu Log=%lu AHT21=%lu I2C2=%lu Audio=%lu words | queue drops log=%lu audio=%lu events=%u/%lu | max latency ms AHT=%lu I2C2=%lu Audio=%lu Event=%lu | reset=%s",
                        (unsigned long)uptime_ticks,
                        (unsigned long)(uptime_ticks / configTICK_RATE_HZ),
                        (unsigned long)xPortGetFreeHeapSize(),
                        (unsigned long)xPortGetMinimumEverFreeHeapSize(),
-                       (unsigned long)led_stack_watermark,
+                       (unsigned long)output_stack_watermark,
                        (unsigned long)log_stack_watermark,
                        (unsigned long)aht_stack_watermark,
                        (unsigned long)i2c2_stack_watermark,
@@ -671,6 +918,9 @@ static void LogTask(void *argument)
                        (unsigned long)(((uint64_t)event_residence_ticks *
                                         1000U) / configTICK_RATE_HZ),
                        reset_cause);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+            LogDisplayTaskHealth();
+#endif
             last_status = uptime_ticks;
         }
 #endif
@@ -682,6 +932,20 @@ void AppTasks_Create(void)
     Swi2c_Init();
     I2C2_BusInit();
     AppEventBuffer_Init(&app_event_buffer);
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+    LocalControlsHardwareInit();
+#endif
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    DisplayStatus_Init(&display_status);
+    pending_display_wifi_state = DISPLAY_WIFI_UNKNOWN;
+    pending_display_network_state = DISPLAY_NETWORK_UNKNOWN;
+    pending_display_network_timestamp_ms = 0U;
+    memset(&pending_local_controls, 0, sizeof(pending_local_controls));
+    pending_local_controls.state = LOCAL_STATE_FAULT;
+    pending_local_controls.fault_mask = LOCAL_FAULT_AHT21 |
+        LOCAL_FAULT_AP3216C | LOCAL_FAULT_ICM20608 | LOCAL_FAULT_AUDIO |
+        LOCAL_FAULT_NETWORK;
+#endif
 
     SemaphoreHandle_t log_mutex = xSemaphoreCreateMutex();
     if (log_mutex == NULL)
@@ -722,11 +986,20 @@ void AppTasks_Create(void)
     audio_task_context.stats_queue = audio_stats_queue;
     audio_task_context.verify_queue = audio_verify_queue;
 
-    if (xTaskCreate(LedTask, "LED", LED_TASK_STACK_WORDS, NULL, 2U,
-                    &led_task_handle) != pdPASS)
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+    if (xTaskCreate(LocalControlsTask, "Controls",
+                    LOCAL_CONTROLS_TASK_STACK_WORDS, NULL, 2U,
+                    &output_task_handle) != pdPASS)
     {
         Error_Handler();
     }
+#else
+    if (xTaskCreate(LedTask, "LED", LED_TASK_STACK_WORDS, NULL, 2U,
+                    &output_task_handle) != pdPASS)
+    {
+        Error_Handler();
+    }
+#endif
     if (xTaskCreate(LogTask, "Log", LOG_TASK_STACK_WORDS, NULL, 1U,
                     &log_task_handle) != pdPASS)
     {
@@ -752,6 +1025,33 @@ void AppTasks_Create(void)
         Error_Handler();
     }
 }
+
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+void AppTasks_CreateDisplay(void)
+{
+    /* Budget up to 3 KiB for the display stack, task control block, and
+     * mailbox, leaving at least 4 KiB for runtime recovery. */
+    if (xPortGetFreeHeapSize() < DISPLAY_MINIMUM_FREE_HEAP_BYTES)
+    {
+        USART1_Log("LCD skipped: free heap below display reserve");
+        return;
+    }
+    display_status_queue = xQueueCreate(1U, sizeof(DisplayStatus));
+    if (display_status_queue == NULL)
+    {
+        USART1_Log("LCD status mailbox unavailable; continuing without display");
+        return;
+    }
+    if (xTaskCreate(DisplayTask, "Display", DISPLAY_TASK_STACK_WORDS,
+                    display_status_queue, 1U, &display_task_handle) != pdPASS)
+    {
+        vQueueDelete(display_status_queue);
+        display_status_queue = NULL;
+        display_task_handle = NULL;
+        USART1_Log("LCD task creation failed; continuing without display");
+    }
+}
+#endif
 
 void AppTasks_Start(void)
 {

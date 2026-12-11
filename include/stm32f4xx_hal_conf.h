@@ -17,6 +17,9 @@
 #define HAL_SPI_MODULE_ENABLED
 #define HAL_IWDG_MODULE_ENABLED
 #endif
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+#define HAL_SRAM_MODULE_ENABLED
+#endif
 
 #ifndef HSE_VALUE
 #define HSE_VALUE 8000000U
@@ -93,6 +96,9 @@
 #endif
 #ifdef HAL_RNG_MODULE_ENABLED
 #include "stm32f4xx_hal_rng.h"
+#endif
+#ifdef HAL_SRAM_MODULE_ENABLED
+#include "stm32f4xx_hal_sram.h"
 #endif
 
 #ifdef USE_FULL_ASSERT

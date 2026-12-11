@@ -18,6 +18,8 @@ typedef struct
 
 void AudioWav_Init(TaskHandle_t consumer_task);
 uint8_t AudioWav_PollButtonPress(void);
+uint8_t AudioWav_RequestStart(void);
+uint8_t AudioWav_TakeStartRequest(void);
 uint8_t AudioWav_IsBusy(void);
 uint8_t AudioWav_IsRecording(void);
 uint8_t AudioWav_Start(void);

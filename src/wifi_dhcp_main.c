@@ -74,6 +74,48 @@ static uint8_t tcp_test_start_attempted;
 static uint8_t tcp_test_diagnostics_logged;
 #endif
 
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+static DisplayWifiState ToDisplayWifiState(RwWifiState state)
+{
+    switch (state)
+    {
+    case RW_WIFI_STATE_IDENTIFIED: return DISPLAY_WIFI_IDENTIFIED;
+    case RW_WIFI_STATE_STATION: return DISPLAY_WIFI_STATION;
+    case RW_WIFI_STATE_ASSOCIATING: return DISPLAY_WIFI_CONNECTING;
+    case RW_WIFI_STATE_CONNECTED: return DISPLAY_WIFI_CONNECTED;
+    case RW_WIFI_STATE_DISCONNECTED: return DISPLAY_WIFI_DISCONNECTED;
+    case RW_WIFI_STATE_FAULT: return DISPLAY_WIFI_FAULT;
+    default: return DISPLAY_WIFI_UNKNOWN;
+    }
+}
+
+static DisplayNetworkState ToDisplayNetworkState(RwWifiState wifi,
+                                                   RwDhcpState dhcp,
+                                                   uint8_t link_is_up)
+{
+    if (wifi == RW_WIFI_STATE_FAULT)
+        return DISPLAY_NETWORK_FAULT;
+    if (wifi == RW_WIFI_STATE_DISCONNECTED ||
+        dhcp == RW_DHCP_STATE_DISCONNECTED)
+        return DISPLAY_NETWORK_DISCONNECTED;
+    if (wifi != RW_WIFI_STATE_CONNECTED)
+        return DISPLAY_NETWORK_ASSOCIATING;
+    if (link_is_up == 0U)
+        return DISPLAY_NETWORK_FAULT;
+    switch (dhcp)
+    {
+    case RW_DHCP_STATE_BOUND: return DISPLAY_NETWORK_READY;
+    case RW_DHCP_STATE_ACQUIRING:
+    case RW_DHCP_STATE_REACQUIRING:
+    case RW_DHCP_STATE_OFF: return DISPLAY_NETWORK_DHCP;
+    case RW_DHCP_STATE_TIMED_OUT:
+    case RW_DHCP_STATE_START_FAILED: return DISPLAY_NETWORK_FAULT;
+    case RW_DHCP_STATE_DISCONNECTED:
+    default: return DISPLAY_NETWORK_UNKNOWN;
+    }
+}
+#endif
+
 static void finalize_join_attempt(void)
 {
     Rw_JoinAttemptClose(&join_attempt);
@@ -174,8 +216,14 @@ static RwStatus apply_callback(const RwCallback *callback)
         if (link_result != ERR_OK) {
             wifi_state = RW_WIFI_STATE_FAULT;
             (void)RwLwipNetif_SetConnected(&netif_adapter, 0U);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+            AppTasks_UpdateDisplayWifiState(ToDisplayWifiState(wifi_state));
+#endif
             return RW_IO_ERROR;
         }
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+        AppTasks_UpdateDisplayWifiState(ToDisplayWifiState(wifi_state));
+#endif
         USART1_Log("RW007 Wi-Fi state=%s link_request=%s\r\n",
                    Rw_WifiStateName(wifi_state),
                    connected != 0U ? "UP" : "DOWN");
@@ -704,6 +752,12 @@ static void wifi_worker(void *arg)
             RwLwipNetif_GetDhcpStatus(&netif_adapter, &dhcp_status);
             const uint8_t link_is_up =
                 RwLwipNetif_IsConnected(&netif_adapter);
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+            AppTasks_UpdateDisplayNetworkState(
+                ToDisplayNetworkState(wifi_state, dhcp_status.state,
+                                      link_is_up),
+                HAL_GetTick());
+#endif
             if (link_is_up != last_logged_link_up) {
                 USART1_Log("lwIP link %s\r\n",
                            link_is_up != 0U ? "UP" : "DOWN");
@@ -797,14 +851,6 @@ int main(void)
     SystemClock_Config();
     USART1_Log_Init();
 #if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
-    __HAL_RCC_GPIOF_CLK_ENABLE();
-    GPIO_InitTypeDef led = {0};
-    led.Pin = GPIO_PIN_12;
-    led.Mode = GPIO_MODE_OUTPUT_PP;
-    led.Pull = GPIO_NOPULL;
-    led.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOF, &led);
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_12, GPIO_PIN_SET);
     AppTasks_SetResetCause("integrated Wi-Fi profile");
     AppTasks_Create();
 #else
@@ -816,6 +862,9 @@ int main(void)
     if (xTaskCreate(wifi_worker, "wifi-owner", WIFI_WORKER_STACK_WORDS,
                     NULL, WIFI_WORKER_PRIORITY, &worker_handle) != pdPASS)
         Error_Handler();
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    AppTasks_CreateDisplay();
+#endif
     vTaskStartScheduler();
     Error_Handler();
     return 0;

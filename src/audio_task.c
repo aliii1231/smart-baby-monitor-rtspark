@@ -280,9 +280,15 @@ void AudioTask(void *argument)
         }
 
 #if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP
+        uint8_t wav_start_requested = 0U;
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+        wav_start_requested = AudioWav_TakeStartRequest();
+#else
+        wav_start_requested = AudioWav_PollButtonPress();
+#endif
         if (((state == AUDIO_STATE_READY) ||
              (state == AUDIO_STATE_WARNING)) &&
-            (AudioWav_PollButtonPress() != 0U) &&
+            wav_start_requested != 0U &&
             (AudioWav_IsBusy() == 0U))
         {
             if (AudioWav_Start() == 0U)
