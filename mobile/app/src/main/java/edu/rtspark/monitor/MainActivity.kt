@@ -1,7 +1,12 @@
 package edu.rtspark.monitor
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +41,25 @@ class MainActivity : ComponentActivity() {
     val context = LocalContext.current.applicationContext as android.app.Application
     val vm: DashboardViewModel = viewModel(factory = remember(context) { DashboardViewModelFactory(context) })
     val state by vm.state.collectAsStateWithLifecycle()
+    var notificationsAllowed by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsAllowed = granted
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val status = state.data?.status
+    val notifier = remember(context) { DeviceAlertNotifier(context) }
+    LaunchedEffect(state.loading, state.error, status?.freshness, status?.faultMask, state.settings.deviceId, notificationsAllowed) {
+        if (notificationsAllowed && !state.loading && state.error == null && status != null) {
+            notifier.update(state.settings.deviceId, status)
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var settingsOpen by remember { mutableStateOf(false) }
     LaunchedEffect(settingsOpen, lifecycleOwner) {
@@ -70,6 +94,7 @@ class MainActivity : ComponentActivity() {
             item { Text("Boot ${status.bootId ?: "—"}   Fault mask ${status.faultMask ?: "—"}") }
         }
         item { Text("Cry alerts: DISABLED", style = MaterialTheme.typography.titleMedium) }
+        item { Text("Device notifications are checked while this dashboard is open.") }
         item { Text("Development cry inference only · ${developmentCrySummary(state.data?.developmentCryResult)}") }
         state.data?.developmentCryResult?.let { result ->
             item { Text("Model ${result.modelVersion} · saved ${formatTime(result.receivedAt)}") }
