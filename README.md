@@ -221,3 +221,7 @@ display and model misses were also reported; no independent cry-accuracy test
 has been performed. See [docs/PROGRESS.md](docs/PROGRESS.md) for evidence and
 remaining checks, and [docs/hardware-facts.md](docs/hardware-facts.md) for the
 schematic-grounded board details.
+
+## Demo video
+
+[Watch the project demo](https://drive.google.com/file/d/1jvqo6Kyia7goxsy22BnZpYcOhxvg4w5U/view?usp=drivesdk)
