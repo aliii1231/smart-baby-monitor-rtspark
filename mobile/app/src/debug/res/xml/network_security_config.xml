@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- Debug builds may connect to the classroom backend over private LAN HTTP. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

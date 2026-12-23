@@ -2,6 +2,13 @@
 #include "clock_config.h"
 #include "stm32f4xx_hal.h"
 #include "task.h"
+#if defined(AUDIO_WAV_DUMP) && AUDIO_WAV_DUMP && \
+    defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION
+#include "audio_wav.h"
+#define AUDIO_WAV_PHASE6_UART_GUARD 1
+#else
+#define AUDIO_WAV_PHASE6_UART_GUARD 0
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -53,6 +60,15 @@ void USART1_Log_Init(void)
 
 void USART1_Log(const char *format, ...)
 {
+#if AUDIO_WAV_PHASE6_UART_GUARD
+    /* Keep text out of the binary AS2F stream while the receiver expects
+     * contiguous frames. Networking and other tasks continue; only their
+     * diagnostic UART lines are suppressed for this bounded capture. */
+    if (AudioWav_IsBusy() != 0U)
+    {
+        return;
+    }
+#endif
     char buffer[192];
     va_list arguments;
     va_start(arguments, format);
@@ -81,6 +97,20 @@ void USART1_Log(const char *format, ...)
         }
         mutex_taken = pdTRUE;
     }
+
+#if AUDIO_WAV_PHASE6_UART_GUARD
+    /* Recheck after taking the UART mutex. If capture started while this
+     * message was being formatted, discard the text before it can split a
+     * BEGIN/BLOCK frame sequence. */
+    if (AudioWav_IsBusy() != 0U)
+    {
+        if (mutex_taken == pdTRUE)
+        {
+            (void)xSemaphoreGive(log_mutex);
+        }
+        return;
+    }
+#endif
 
     (void)HAL_UART_Transmit(&huart1, (uint8_t *)buffer, (uint16_t)length, HAL_MAX_DELAY);
     if (mutex_taken == pdTRUE)

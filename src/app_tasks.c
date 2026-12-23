@@ -64,6 +64,9 @@ static volatile uint32_t pending_display_network_timestamp_ms;
 static LocalControlsSnapshot pending_local_controls;
 #endif
 static AppEventBuffer app_event_buffer;
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+static TelemetrySnapshot telemetry_snapshot;
+#endif
 static volatile uint32_t log_messages_dropped;
 static uint32_t max_aht_queue_latency_ticks;
 static uint32_t max_i2c2_queue_latency_ticks;
@@ -242,6 +245,15 @@ static void UpdateMaxLatency(uint32_t *maximum, uint32_t timestamp_ticks)
 
 static void LogSensorRecord(const SensorRecord *record)
 {
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+    taskENTER_CRITICAL();
+    telemetry_snapshot.environment_seen = 1U;
+    telemetry_snapshot.environment_status = (uint8_t)record->status;
+    telemetry_snapshot.environment_ticks = (uint32_t)record->timestamp_ticks;
+    telemetry_snapshot.temperature_x100 = record->temperature_x100;
+    telemetry_snapshot.humidity_x100 = record->humidity_x100;
+    taskEXIT_CRITICAL();
+#endif
     char temperature[20];
     char message[LOG_MESSAGE_LENGTH];
     const uint64_t age_ms =
@@ -294,6 +306,19 @@ static void LogSensorRecord(const SensorRecord *record)
 
 static void LogI2C2SensorRecord(const I2C2SensorRecord *record)
 {
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+    taskENTER_CRITICAL();
+    telemetry_snapshot.light_seen = 1U;
+    telemetry_snapshot.motion_seen = 1U;
+    telemetry_snapshot.light_status = (uint8_t)record->ap_status;
+    telemetry_snapshot.motion_status = (uint8_t)record->icm_status;
+    telemetry_snapshot.light_ticks = telemetry_snapshot.motion_ticks = (uint32_t)record->timestamp;
+    telemetry_snapshot.lux_x100 = record->lux_x100;
+    telemetry_snapshot.proximity_raw = record->proximity_raw;
+    telemetry_snapshot.tilt_cdeg = record->tilt_cdeg;
+    telemetry_snapshot.moving = record->moving;
+    taskEXIT_CRITICAL();
+#endif
     const uint32_t uptime_ms = (uint32_t)(((uint64_t)record->timestamp * 1000U) /
                                           configTICK_RATE_HZ);
     char imu_fields[80];
@@ -675,6 +700,22 @@ void AppTasks_RecordEvent(uint8_t type, int32_t value)
                               (uint32_t)xTaskGetTickCount(), value);
     taskEXIT_CRITICAL();
 }
+
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+void AppTasks_GetTelemetry(TelemetrySnapshot *snapshot)
+{
+    if (snapshot == NULL) return;
+    taskENTER_CRITICAL();
+    *snapshot = telemetry_snapshot;
+#if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
+    snapshot->wifi_state = (uint8_t)pending_display_wifi_state;
+    snapshot->network_state = (uint8_t)pending_display_network_state;
+    snapshot->audio_state = (uint8_t)display_status.monitor_state;
+    snapshot->fault_mask = pending_local_controls.fault_mask;
+#endif
+    taskEXIT_CRITICAL();
+}
+#endif
 
 #if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
 void AppTasks_UpdateDisplayWifiState(DisplayWifiState state)

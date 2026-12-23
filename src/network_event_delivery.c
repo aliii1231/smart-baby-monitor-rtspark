@@ -3,6 +3,7 @@
 #include "app_tasks.h"
 #include "network_event_http.h"
 #include "network_event_retry.h"
+#include "telemetry_http.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/sys.h"
 #include "lwip/tcp.h"
@@ -11,6 +12,7 @@
 #include "usart1_log.h"
 
 #include <string.h>
+#include <stdio.h>
 
 #if defined(__has_include)
 #if __has_include("network_event_config.h")
@@ -25,7 +27,7 @@
 #define NETWORK_EVENT_BACKEND_IPV4 "0.0.0.0"
 #endif
 #ifndef NETWORK_EVENT_BACKEND_PORT
-#define NETWORK_EVENT_BACKEND_PORT 8080U
+#define NETWORK_EVENT_BACKEND_PORT 8000U
 #endif
 #ifndef NETWORK_EVENT_PATH
 #define NETWORK_EVENT_PATH "/events"
@@ -33,11 +35,36 @@
 #ifndef NETWORK_EVENT_TIMEOUT_MS
 #define NETWORK_EVENT_TIMEOUT_MS 5000U
 #endif
+#ifndef NETWORK_TELEMETRY_ENABLED
+#define NETWORK_TELEMETRY_ENABLED 0
+#endif
+#ifndef NETWORK_TELEMETRY_DEVICE_ID
+#define NETWORK_TELEMETRY_DEVICE_ID ""
+#endif
+
+#if NETWORK_TELEMETRY_ENABLED
+static char telemetry_boot_id[33];
+void NetworkEventDelivery_SetBootId(const uint32_t words[4])
+{
+    if (words != NULL)
+        (void)snprintf(telemetry_boot_id, sizeof(telemetry_boot_id), "%08lx%08lx%08lx%08lx",
+                       (unsigned long)words[0], (unsigned long)words[1],
+                       (unsigned long)words[2], (unsigned long)words[3]);
+}
+#endif
 
 #if NETWORK_EVENT_ENABLED
+#if NETWORK_TELEMETRY_ENABLED
+#define NETWORK_EVENT_TASK_STACK_WORDS 640U
+#else
 #define NETWORK_EVENT_TASK_STACK_WORDS 320U
+#endif
 #define NETWORK_EVENT_TASK_PRIORITY    1U
+#if NETWORK_TELEMETRY_ENABLED
+#define NETWORK_EVENT_REQUEST_CAPACITY 1200U
+#else
 #define NETWORK_EVENT_REQUEST_CAPACITY 320U
+#endif
 #define NETWORK_EVENT_RESPONSE_CAPACITY NETWORK_EVENT_HTTP_RESPONSE_MAX
 #define NETWORK_EVENT_POLL_INTERVAL     1U
 
@@ -325,12 +352,17 @@ static void request_abort(void)
 static void NetworkEventTask(void *argument)
 {
     NetworkEventRetry retry;
+#if NETWORK_TELEMETRY_ENABLED
+    uint32_t telemetry_sequence = 0U;
+    TickType_t telemetry_due = xTaskGetTickCount();
+#endif
     (void)argument;
     NetworkEventRetry_Init(&retry);
 
     for (;;)
     {
         AppEvent event;
+        uint8_t sending_telemetry = 0U;
         if (network_ready() == 0U)
         {
             vTaskDelay(pdMS_TO_TICKS(500U));
@@ -341,23 +373,38 @@ static void NetworkEventTask(void *argument)
             vTaskDelay(pdMS_TO_TICKS(100U));
             continue;
         }
-        if (AppTasks_PeekEvent(&event) == 0U)
+#if NETWORK_TELEMETRY_ENABLED
+        if ((int32_t)(xTaskGetTickCount() - telemetry_due) >= 0)
+        {
+            TelemetrySnapshot snapshot;
+            AppTasks_GetTelemetry(&snapshot);
+            int length = Telemetry_Format(client.request, sizeof(client.request), NETWORK_EVENT_BACKEND_IPV4,
+                                          client.server_port, NETWORK_TELEMETRY_DEVICE_ID,
+                                          telemetry_boot_id, telemetry_sequence++,
+                                          (uint32_t)xTaskGetTickCount(), configTICK_RATE_HZ, &snapshot);
+            telemetry_due = xTaskGetTickCount() + pdMS_TO_TICKS(30000U);
+            if (length <= 0) { USART1_Log("Telemetry configuration invalid\r\n"); continue; }
+            client.request_length = (size_t)length;
+            sending_telemetry = 1U;
+        }
+#endif
+        if (!sending_telemetry && AppTasks_PeekEvent(&event) == 0U)
         {
             NetworkEventRetry_Reset(&retry);
             vTaskDelay(pdMS_TO_TICKS(250U));
             continue;
         }
 
-        if (NetworkEventHttp_FormatRequest(
+        if (!sending_telemetry && NetworkEventHttp_FormatRequest(
                 NETWORK_EVENT_BACKEND_IPV4, client.server_port,
                 NETWORK_EVENT_PATH, &event, client.request,
-                sizeof(client.request), &client.request_length) == 0U)
+                320U, &client.request_length) == 0U)
         {
             USART1_Log("Network event endpoint/request configuration invalid\r\n");
             vTaskDelay(pdMS_TO_TICKS(30000U));
             continue;
         }
-        client.event = event;
+        if (!sending_telemetry) client.event = event;
         memset(client.response, 0, sizeof(client.response));
         client.response_length = 0U;
         client.response_success = 0U;
@@ -392,7 +439,10 @@ static void NetworkEventTask(void *argument)
 
         if (outcome == DELIVERY_SUCCESS)
         {
-            if (AppTasks_AcknowledgeEvent(event.sequence) != 0U)
+            if (sending_telemetry)
+                USART1_Log("Telemetry delivered stack HWM=%lu words\r\n",
+                           (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+            else if (AppTasks_AcknowledgeEvent(event.sequence) != 0U)
                 USART1_Log("Network event delivered sequence=%lu\r\n",
                            (unsigned long)event.sequence);
             else
@@ -403,8 +453,8 @@ static void NetworkEventTask(void *argument)
         else
         {
             const uint32_t delay_ms = NetworkEventRetry_NextDelayMs(&retry);
-            USART1_Log("Network event pending sequence=%lu retry_ms=%lu\r\n",
-                       (unsigned long)event.sequence,
+            USART1_Log("Network %s pending retry_ms=%lu\r\n",
+                       sending_telemetry ? "telemetry" : "event",
                        (unsigned long)delay_ms);
             vTaskDelay(pdMS_TO_TICKS(delay_ms));
         }

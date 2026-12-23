@@ -5,5 +5,6 @@
 #include "rw007_lwip_netif.h"
 
 BaseType_t NetworkEventDelivery_Start(RwLwipNetif *netif);
+void NetworkEventDelivery_SetBootId(const uint32_t words[4]);
 
 #endif

@@ -10,6 +10,61 @@ The manifest, source assets, tracker, report and captured WAVs are under
 `data\ml\board_eval\`, which is Git-ignored. Keep them local. ESC-50, practice
 recordings and sources used in training or validation are not eligible.
 
+## Combined Phase 6 WAV diagnostic firmware
+
+The separate `rt_spark_phase6_wav_diag` PlatformIO environment retains the
+Phase 6 application and enables its existing AS2F two-second microphone
+stream. It uses the same microphone DMA, sample rate, and preprocessing path;
+it does not enable cry inference. PC4 is owned by the Phase 6 controls task:
+a short press and release runs the normal self-test, while a stable
+one-second hold requests WAV capture. Once the long-hold action fires, release
+does not also run the short-press self-test.
+
+The capture begins after the one-second hold threshold (about 1.03 seconds
+after the physical press including the 30 ms debounce), then records the next
+two seconds. Start the permitted source playback and hold PC4 at its start;
+release after the capture request has fired. Choose a continuous source at
+least 3.1 seconds long, with the sound of interest audible during roughly
+seconds 1.03 through 3.03. Do not loop or pad a two-second excerpt to fill the
+window. The existing batch collector plays only a two-second excerpt, so its
+`--run` playback procedure is not aligned for this long-hold firmware; use the
+manual receiver below for this diagnostic image. The standalone
+`rt_spark_audio_wav` image remains the short-press option for that batch
+collector, but it replaces the Phase 6 application while loaded.
+
+Build or upload the diagnostic image only when explicitly intended:
+
+```powershell
+py -m platformio run -e rt_spark_phase6_wav_diag
+py -m platformio run -e rt_spark_phase6_wav_diag -t upload
+```
+
+The upload command is documented for a later manual operation; software
+validation does not upload or verify hardware. Before capture, close PlatformIO
+Monitor and start the PC receiver:
+
+```powershell
+.\.venv-cnn\Scripts\python.exe tools\capture_wav.py `
+  --port COM5 --baud 921600 --label phase7a1_diag
+```
+
+When the receiver says it is waiting, play the source through the PC speaker
+toward the onboard microphone and press-and-hold RIGHT (PC4) at playback
+start. Keep holding for at least 1.1 seconds, then release; this covers the
+30 ms debounce plus the one-second stable-hold threshold. The receiver saves
+the validated two-second capture under `data\audio\`. Text diagnostics are
+suppressed on USART1 only while AS2F streaming is active, preventing other
+Phase 6 tasks from inserting text between binary frames; networking and other
+application work continue. The UART is configured for 921600 baud in this
+image. Close the receiver before opening PlatformIO Monitor.
+
+To restore the standard Phase 6 firmware image, build and upload its separate
+environment and use its normal 115200-baud monitor setting:
+
+```powershell
+py -m platformio run -e rt_spark_phase6 -t upload
+```
+
 ## Import a local licensed dataset
 
 The PC-side importer accepts a local audio directory and a metadata CSV. It

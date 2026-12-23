@@ -52,6 +52,20 @@ class BoardPracticeTests(unittest.TestCase):
             predict_practice_wav(short_path, Path("unused"))
         load.assert_not_called()
 
+    @patch("ml.predict_board_practice._load_frozen_artifacts")
+    def test_rejects_wrong_rate_and_stereo_wav_before_loading_model(self, load):
+        wrong_rate = Path(self.temporary.name) / "wrong_rate.wav"
+        sf.write(wrong_rate, np.zeros(16_000), 8_000,
+                 format="WAV", subtype="PCM_16")
+        with self.assertRaisesRegex(PracticePredictionError, "mono 16 kHz PCM16"):
+            predict_practice_wav(wrong_rate, Path("unused"))
+        stereo = Path(self.temporary.name) / "stereo.wav"
+        sf.write(stereo, np.zeros((32_000, 2)), 16_000,
+                 format="WAV", subtype="PCM_16")
+        with self.assertRaisesRegex(PracticePredictionError, "mono 16 kHz PCM16"):
+            predict_practice_wav(stereo, Path("unused"))
+        load.assert_not_called()
+
     @patch("ml.predict_board_practice._load_frozen_artifacts",
            return_value=(object(), np.zeros(40), np.ones(40)))
     @patch("ml.predict_board_practice._score_windows",

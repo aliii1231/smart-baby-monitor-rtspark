@@ -1,6 +1,140 @@
 # Project handoff
 
-## Current checkpoint: five-minute ASSOCIATED state observed; IP/network unverified
+## Current checkpoint: Phase 5, Phase 6A, Phase 6B.3/6B.4 verification, Phase 6B.5 practice-only experiments, Phase 6B.6 batch collection preparation
+
+- User-reported Phase 5 hardware tests verified RW007 association, lwIP link-up,
+  DHCP lease acquisition, ICMP replies, and one local TCP echo transaction.
+  The TCP exchange transferred 17 bytes in each direction; the connected
+  callback ran once, there were no error callbacks, and the PCB was released.
+  Wireshark confirmed handshake, data exchange and closure. A narrowly scoped
+  Windows Firewall rule resolved the earlier TCP timeout. These are bounded
+  tests, not reconnect or long-duration stability evidence. Do not copy
+  private network addresses or credentials into this handoff.
+- User-reported Phase 6A AP3216C verification covered three controlled
+  conditions: normal light (about 4.68–5.76 lux), darkness (0.00 lux, `AP=OK`,
+  `dropped=0`), and restored light (0.00 through 0.36 to about 6.12–7.20 lux).
+  Production readings agreed with individually addressed register reads, and
+  the old burst continued to repeat values. No recurring false 92–184 lux
+  jumps were seen in the reported logs. Audio DMA overrun was 0 and available
+  FreeRTOS heap was about 20,808 bytes.
+- Mark the original AP3216C burst-read problem corrected and hardware-verified
+  for those controlled tests. Occasional `mem=N` / `stop=N` diagnostic
+  comparisons and longer-duration behavior remain open.
+- User-reported Phase 6B.3 hardware verification: four consecutive two-second
+  recordings completed, each containing 64,000 PCM bytes. AS2F framing and CRC
+  passed, and the Python receiver saved all four WAVs. The original recording
+  was reported audibly clear; the other three have not been individually
+  reviewed for audio quality. This verifies the controlled capture/UART path,
+  not classifier performance. Runtime heap/stack margins and long-duration
+  reliability remain unverified.
+- Phase 6B.4 implementation is complete and software-tested: the isolated
+  `ml/evaluate_board_cnn.py` evaluator pins the frozen seed-2026, epoch-31
+  model and saved normalization/metadata, uses threshold `0.2567673921585083`,
+  and preserves the 16 kHz preprocessing and three-consecutive-positive-window
+  rule. It validates a locked manifest and exact two-second mono PCM16 files,
+  then reports window and event metrics. The fold-4-only
+  `ml/evaluate_cnn.py` was not changed.
+- Synthetic validation passed: 29 CNN/evaluator tests, 11 preprocessing tests,
+  syntax compilation, CLI help, and `git diff --check`. No independent board
+  recordings were scored, and ESC-50 fold 5 was not accessed. A separate
+  practice-only predictor now exists. The user reports that the RT-Spark
+  microphone, UART capture, WAV generation and frozen PC inference were
+  exercised on three clips:
+
+  | Sample | Expected | Predicted |
+  |---|---|---|
+  | `practice_cry_001` | CRY | NON_CRY |
+  | `practice_cry_002` | CRY | CRY |
+  | `practice_noncry_001` | NON_CRY | NON_CRY |
+
+- A separate five-window comparison ran on those same three practice WAVs only.
+  It retained the baseline 3-window decision and evaluated 1-second windows at
+  0, 4,000, 8,000, 12,000 and 16,000 samples. For
+  `practice_cry_001`, probabilities were 0.999998, 0.996929, 0.209179,
+  0.325588 and 0.906923: the baseline was NON_CRY, while at-least-3-of-5 and
+  at-least-4-of-5 were CRY; all-5 and 3-consecutive-of-5 remained NON_CRY.
+  `practice_cry_002` was CRY under all rules; `practice_noncry_001` was
+  NON_CRY under all rules. This informal observation suggests that non-
+  consecutive aggregation can bridge one low-scoring interval, but three
+  clips cannot establish that it represents an actual pause or improves
+  general detection.
+- The candidate rules are not selected or adopted. Overlapping windows are
+  correlated, and more permissive aggregation may increase false positives.
+  Continue using the frozen baseline; any further comparison belongs on a
+  sufficiently large, quality-reviewed, locked independent set, not the
+  practice clips. No model, threshold, baseline rule or final evaluator was
+  changed, and ESC-50 fold 5 was not accessed.
+- Phase 6B.6 has `ml/board_audio_collection.py` and the local ignored
+  `data/ml/board_eval/collection_tracker.csv`, with 20 cry and 20 non-cry
+  slots. It tracks recording ID, filename, original source ID, URL, creator,
+  license, label, audio-quality status and uniqueness status. Its validator
+  checks provenance, duplicate source IDs/files/decoded PCM, labels, local
+  file containment, missing files and exact WAV format. Existing local tracker
+  entries were preserved; no entry was made eligible by the batch workflow.
+- The optional PC-side workflow in `ml/batch_audio_collection.py` requires 40
+  tracker-backed manifest slots (20 per label), local hashed PCM16 source
+  WAVs, and human approval of license, source independence and label before
+  playback. It plays two-second
+  excerpts through the Windows default speaker while the operator presses
+  PC4, then saves only complete CRC-validated AS2F audio returned by the
+  RT-Spark microphone. It leaves audio-quality approval pending, performs
+  bounded retries, supports pause/resume and recovery, refuses overwrites,
+  and emits a batch report. The firmware and UART framing were not changed.
+  The detailed PowerShell workflow is in
+  [phase6b6-batch-collection.md](ml/phase6b6-batch-collection.md).
+- The initialized `batch_sources.json` now maps 40 rows (20 per label) to
+  matching tracker IDs. Its previous `cry_001` slot is now `cry_021` with
+  `source_file=sources/cry_021.wav`; a new blank `cry_021` tracker row has
+  pending statuses and empty provenance. The existing `cry_001` tracker
+  provenance/status and its WAV were preserved; it remains unresolved for
+  source uniqueness. A structural check confirmed ID/label alignment without
+  requiring uncollected source WAVs. No approvals, source collection, capture
+  or inference occurred.
+- Synthetic validation passed: complete `ml/tests_cnn` suite **56/56** and
+  AS2F receiver tests **11/11**; Python compilation and `git diff --check`
+  passed. The batch workflow was not run against real sources or hardware.
+  No batch captures were made, no source set was downloaded or preapproved,
+  and no independent evaluation or final CNN evaluation was run. Existing
+  local candidate data remains subject to its prior review status.
+- The batch workflow now also provides `--import-dataset` and
+  `--validate-readiness` through `ml/batch_audio_collection.py`, implemented in
+  `ml/board_dataset_import.py`. A local metadata CSV identifies source files,
+  stable original IDs, labels, creators, URLs and licenses. Compatible input
+  is converted to mono 16 kHz PCM16 under the ignored
+  `data/ml/board_eval/sources/imported/`; originals are preserved, and these
+  playback assets are never treated as board microphone recordings. Import
+  fills only blank manifest slots, leaves license/independence/label review
+  pending, and does not update the capture tracker. It rejects duplicate IDs
+  and exact audio, known local practice/tracker/recording overlaps, and
+  ESC-50 references without opening ESC-50 audio or fold metadata. The complete
+  CNN/collection suite passed 66/66 and the AS2F receiver suite passed 11/11;
+  syntax and `git diff --check` passed. A real readiness run found zero
+  prepared sources and 20 source slots plus 20 board recordings remaining per
+  class. No local licensed dataset was supplied or imported, and no capture,
+  inference or evaluation was run.
+
+  **INFORMAL PRACTICE ONLY; not independent evaluation evidence.** None of
+  these clips is part of the independent manifest, and the final evaluator was
+  not run on them. Independent collection remains pending at least 20 unique
+  unseen recordings per class.
+- **Next step: supply a verified local audio dataset and its metadata CSV.**
+  Use the `--import-dataset` command in
+  [phase6b6-batch-collection.md](ml/phase6b6-batch-collection.md) to prepare
+  up to 20 distinct sources per class. The existing `cry_001` candidate has
+  audio quality approved but uniqueness still pending; preserve it and do not
+  treat it as eligible. Human-review licensing, provenance, source
+  independence and labels for every imported row, then run `--validate-readiness`.
+  Calibrate playback with an approved source and start the PC4-triggered batch
+  only after readiness passes. Follow
+  [phase6b5-board-audio-collection.md](ml/phase6b5-board-audio-collection.md).
+  Listen to every board capture and manually review quality and uniqueness.
+  Do not lock the evaluation manifest or run the evaluator without separate
+  authorization. Do not retrain, tune the threshold, include practice audio,
+  or use repeated/cropped copies as unique examples. Keep all data local and
+  fold 5 sealed. Runtime heap/stack margins, long-duration capture reliability
+  and individual quality review of three Phase 6B.3 recordings remain open.
+
+## Historical checkpoint: five-minute ASSOCIATED state observed; IP/network unverified
 
 - New user-reported hardware observation: `RW007 state=ASSOCIATED error=OK`
   remained unchanged through five minutes of continuous serial monitoring.
@@ -381,27 +515,35 @@ validation data before one final fold-5 evaluation. Do not retune using that res
 
 | Task | Status / required next work |
 |---|---|
-| AP3216C sensor glitch | Open: in a closed dark box about half the samples showed simultaneous ALS +256, proximity +16 and IR +4 counts. Read/latch cause remains unconfirmed. Diagnostic environment `rt_spark_ap3216c_debug` exists; revisit before final testing. |
-| RW007 Wi-Fi proof of concept | INIT, GET_SN, GET_VSR, SET_MODE, read-only scan, and one five-minute user-reported stable `ASSOCIATED` firmware state are hardware-observed. DHCP/IP configuration, TCP, TLS and backend connectivity remain unverified. |
-| CNN training and validation | Step 2A completed, reviewed and verified for commit; seed 2026 selected from the fixed three-seed experiment. Further experiments and Step 2B/final evaluation require separate approval. |
-| Independent hardware classifier testing | Pending: requires at least 20 unique unseen cry clips and 20 unique unseen non-cry clips, captured through the board and evaluated with the frozen classifier. Capture verification and phone playback do not establish real-world cry-classifier performance. |
+| AP3216C burst-read problem | Corrected and hardware-verified in three controlled tests. Occasional `mem=N` / `stop=N` diagnostic comparisons and longer-duration behavior remain open. |
+| RW007/lwIP core connectivity | Association, link-up, DHCP, ICMP and one local TCP echo transaction are user-verified. Reconnect, DHCP renewal/reconnect, long-duration stability, TLS and backend connectivity remain unverified. |
+| CNN training and validation | Step 2A protocol and seed-2026 model selection are frozen; fold-4 results are development metrics only. Independent hardware evaluation remains pending. |
+| Independent hardware classifier testing | Capture/UART path verified in four controlled two-second recordings; three recordings still need individual quality review. Evaluation remains pending at least 20 unique unseen cry and 20 unique unseen non-cry board recordings scored under the frozen protocol. Capture verification does not establish classifier performance. |
 | Backend | Pending implementation and validation of the service and event path. |
 | Android application | Pending implementation and validation of the user interface and event delivery. |
-| Firmware integration | Pending classifier/connectivity/backend/application integration and end-to-end validation; inference remains on the PC first. |
+| Firmware integration | Pending classifier/backend/application integration and end-to-end validation; inference remains on the PC first. |
 
 Independent test sources must be absent from training, validation, model/threshold
 selection and earlier classifier experiments. Repeated playback, crops or augmented
 copies of a source do not count as additional unique clips. Keep this hardware
 test set separate from ESC-50 fold 5 and do not tune the classifier on it.
 
-Next Phase 5 milestone: after review, add a bounded bidirectional RW007/lwIP
-network interface and DHCP client, with separate `ASSOCIATED` and
-`IP_CONFIGURED` states, lease timeout/loss handling that clears the IP state on
-disconnect, and no automatic JOIN loop. Verify address configuration on
-hardware, then run a separate bounded TCP local-server connect/send/receive
-test. The five-minute observation establishes neither DHCP nor TCP. Do not
-start Step 2B or evaluate fold 5 without separate approval;
-preserve the POR-flag uncertainty and other hardware verification items in
+Phase 6B.4 evaluator implementation is complete and tested with synthetic
+fixtures. Next, collect and quality-review at least 20 unique unseen cry and
+20 unique unseen non-cry board recordings, establish their provenance, and lock
+the manifest before one independent evaluation. Keep them separate from prior
+experiments and ESC-50 fold 5. Long-duration capture reliability and runtime
+heap/stack margins remain open. Networking reconnect and soak checks remain
+separate work. The Phase 6B.5 collection procedure is documented in
+[phase6b5-board-audio-collection.md](ml/phase6b5-board-audio-collection.md).
+The one-file practice command is
+`ml/predict_board_practice.py`; its result is informal only and is not part of
+the independent set. Three user-reported practice results are recorded above;
+do not treat them as independent evaluation evidence. The separate
+`ml/analyze_five_window_practice.py` command compares candidate event rules
+only on `data/audio/practice_*.wav`; it likewise produces no independent
+evaluation evidence.
+Do not access fold 5 without separate approval; see
 [PROGRESS.md](PROGRESS.md).
 
 Keep secrets, personal paths and private recordings out of tracked documentation.

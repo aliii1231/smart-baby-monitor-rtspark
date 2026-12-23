@@ -2445,3 +2445,341 @@ No flash or hardware test was performed.
   every Phase 6 requirement is complete. LEFT (PC0) acknowledgement with a
   real alert has not been physically verified. Cry inference remains disabled
   and unavailable. Long-duration reliability testing is not complete.
+
+### Phase 7A.1 combined Phase 6 + WAV diagnostic profile (2026-12-11)
+
+- Added the opt-in `rt_spark_phase6_wav_diag` PlatformIO environment by
+  extending `rt_spark_phase6` and adding the existing AS2F stream/frame/queue
+  sources, `AUDIO_WAV_DUMP=1`, and USART1 at 921600 baud. The original
+  `rt_spark_phase6` section and its configuration remain unchanged. The new
+  profile retains Phase 6 sensing, microphone DMA, display, local controls,
+  RW007/lwIP, DHCP, and HTTP event-delivery code. No sampling or DMA settings
+  changed; cry inference remains disabled.
+- Reused the existing PC4 controls logic: a short press/release starts the
+  self-test; a one-second debounced hold requests WAV capture exactly once,
+  and release after that action does not start the self-test. Existing native
+  tests cover short/long presses and startup-held behavior. In the diagnostic
+  build only, USART1 text logs are suppressed while the AS2F stream is active
+  so text cannot split the receiver's binary frame sequence. Network and
+  application tasks continue; text diagnostics occurring during the bounded
+  capture can be omitted.
+- Documented capture timing: the two-second WAV begins about 1.03 seconds
+  after physical press (30 ms debounce plus the one-second hold threshold and
+  polling interval). A source for aligned manual capture must continue for
+  about 3.1 seconds, with the target sound during the two seconds after the
+  trigger. The existing batch collector plays a fixed two-second excerpt, so
+  that playback procedure is not aligned for this combined image; manual
+  `capture_wav.py` capture is documented. The standalone WAV profile remains
+  available for its original short-press batch workflow and does not retain
+  the Phase 6 application.
+- Static WAV queue and UART frame storage add **1,664 B** of linker-reported
+  RAM versus Phase 6; flash increases by **3,028 B**. The WAV block queue is a
+  four-slot static buffer (160 PCM samples per slot) and the UART frame buffer
+  is static. No FreeRTOS task, RTOS queue, task stack, or repeated runtime heap
+  allocation was added; the existing 32 KiB FreeRTOS heap configuration and
+  existing task stacks are unchanged (Log and Audio: 512 words each; Controls:
+  256 words). Runtime heap headroom and serial behavior still require board
+  measurement.
+- Software validation: `python -m platformio test -e native` passed
+  **221/221**; `python -m platformio run -e rt_spark_phase6` succeeded at
+  **63,072 B RAM / 94,892 B flash**; and
+  `python -m platformio run -e rt_spark_phase6_wav_diag` succeeded at
+  **64,736 B RAM / 97,920 B flash**. The first full firmware builds emitted
+  only the existing unused-parameter warnings in the STM32Cube flash HAL.
+  PlatformIO needed access to its existing user-level cache for the test and
+  builds. No firmware was uploaded or hardware-tested. No model, dataset,
+  locked recording, or evaluation artifact was accessed or changed; no commit
+  or push occurred.
+
+### Phase 7A.1 first microphone capture domain comparison (2026-12-11)
+
+- Compared only the supplied ESC-50 `4-167077-A-20.wav` (fold 4,
+  `crying_baby`, source ID 167077) and
+  `data/audio/phase7a1_diag_20261211_112000.wav`. The source is fold-4
+  validation/model-threshold-selection material, so this paired diagnostic is
+  development-only and is not independent evidence.
+- The source is mono PCM16, 44.1 kHz, 5.0 s; the RT-Spark WAV is mono PCM16,
+  16 kHz, 2.0 s. Neither contains full-scale samples. Full-file peak/RMS are
+  -0.44/-20.00 dBFS (source) and -8.62/-27.22 dBFS (board). The existing
+  `mono_16k` and `log_mel` preprocessing, saved normalization, and frozen
+  seed-2026 epoch-31 checkpoint were used without changes.
+- PCM and standardized log-mel alignment peaks agree at a source offset of
+  about 1.772 s (2.25 ms disagreement; absolute PCM correlation 0.556, signed
+  -0.556; log-mel correlation 0.951). No playback/button timestamps were
+  recorded; this offset is about 0.74 s later than the expected 1.03 s if the
+  press had coincided with playback start.
+- At the frozen threshold `0.2567673921585083`, all three exactly aligned
+  board/source one-second windows are NON_CRY. Board scores are 0.000235,
+  0.000350 and 0.000144; aligned source scores are 0.011457, 0.008123 and
+  0.002419. The original file also has positive windows outside the exact
+  aligned starts (0.953 at 1.0 s, 0.411 at 1.5 s, 0.999940 at 3.5 s and
+  0.999985 at 4.0 s); the two-second board capture does not contain a complete
+  one-second source window at those offsets.
+- The matched segment has RMS -28.78 dBFS on source versus -27.22 dBFS on
+  board (+1.57 dB), but its mel-band differences are substantial: mean
+  absolute 7.87 dB, with -20.40 dB near 127 Hz and +13.91 dB near 774 Hz.
+  This is evidence of end-to-end playback/room/microphone/codec domain shift,
+  but does not isolate the microphone response. No matched-window decision
+  disagreement was shown; a full cry-positive segment still needs a controlled
+  capture to assess classifier transfer.
+- Results and repeatable script are under the ignored
+  `data/ml/phase7a1_domain_comparison/` directory. No training, threshold
+  tuning, event-rule change, firmware action, fold-5 access, historical locked
+  board recording access, commit, or push occurred.
+
+### Phase 7B cry-detection model improvement plan (2026-12-11)
+
+- Planning only. The frozen Step 2A CNN, its selected checkpoint, normalization,
+  threshold, training artifacts, and historical reports remain the reproducible
+  baseline. No training, threshold selection, firmware change, or classifier
+  activation was performed for Phase 7B.
+- Phase 7A.1 observed an end-to-end playback/room/microphone/codec acoustic
+  mismatch. Its effect on cry-positive detection is unconfirmed: the captured
+  pair did not contain a complete aligned cry-positive window, and the source
+  came from fold 4, which had already been used for model and threshold
+  selection. No further source-to-board recordings are planned at this stage.
+- Candidate data sources for a separately approved development run are the
+  existing Donate-a-Cry corpus (ODbL 1.0 for the database and DbCL 1.0 for
+  individual contents; retain attribution and audit contributor-tagged labels)
+  and BABYCRY-UJM-AXA (Zenodo lists CC BY 4.0; 81 GB, with sensitive neonatal
+  metadata that should be minimized and reviewed before access/use). CryCeleb
+  is CC BY-NC-ND 4.0 and gated; it is not a default training source until its
+  access and derivative-model implications are reviewed. See the Phase 7B
+  plan sources: [Donate-a-Cry license/readme](https://github.com/gveres/donateacry-corpus/blob/master/donateacry_corpus_cleaned_and_updated_data/README.md),
+  [BABYCRY-UJM-AXA record](https://zenodo.org/records/19205929), and
+  [CryCeleb2023 dataset card](https://huggingface.co/datasets/Ubenwa/CryCeleb2023).
+- Proposed experiments keep the 40x97 feature pipeline and CNN architecture
+  fixed first, compare the frozen baseline with source-disjoint data-diversity
+  and training-only acoustic-augmentation arms, and group every split by infant,
+  source recording, and session before windowing. Exact and near-duplicate
+  checks, label/rights review, train-only normalization, and per-run source/hash
+  manifests are required. Fold 4 may be reported only as historical development
+  reference; fold 5 and historical locked board WAVs remain inaccessible.
+- Candidate selection must predeclare a false-alert budget and optimize cry
+  event sensitivity subject to it, with class-wise clip/event metrics, grouped
+  confidence intervals, multi-seed reporting, and false positives on varied
+  non-cry hard negatives. Preserve the historical Step 2A event protocol for
+  reproduction and separately report the unchanged active adjacent-two-of-three
+  rule. Freeze candidate hashes, preprocessing, threshold, and rule before any
+  future independent board evaluation. Awaiting approval before implementation.
+
+### Phase 7 Milestone 1: local SQLite event backend
+
+- Added a FastAPI `POST /events` endpoint that accepts the existing STM32 JSON
+  fields `sequence`, `timestamp_ticks`, `type` and `value`. Input checks reject
+  extra/missing fields, non-integer values, out-of-range values, unknown event
+  types, non-JSON content and request bodies over 256 bytes. Successful replies
+  use HTTP 204 only after SQLite commits. Storage failures return HTTP 503 with
+  a one-second retry hint.
+- Exact duplicate four-field payloads are safely acknowledged without another
+  row. A reused sequence with different fields is stored as a separate event.
+  The current board payload has no device or boot ID, so reliable identity
+  across board restarts requires adding both identifiers in a later protocol
+  change.
+- Added backend installation/run/test and restart-verification instructions in
+  `backend/README.md`. The local development service binds to `127.0.0.1` by
+  default and has no authentication while the STM32 client uses plain HTTP.
+  Wider network exposure requires authenticated device identity, TLS,
+  rate-limiting, firewall configuration and secure deployment settings.
+- Backend tests passed **17/17** on Python 3.14.0 with FastAPI 0.168.4,
+  including event persistence, exact retries, sequence reuse, strict payload
+  rejection, request-size and content-type errors, restart persistence and a
+  retryable database failure response. The test run emitted one upstream
+  Starlette deprecation warning about its current HTTPX-backed test client.
+- No firmware, ML code, datasets, credentials or submission artifacts were
+  changed. No firmware build/flash, commit or push occurred.
+
+### Phase 7 Milestone 2: backend monitoring APIs
+
+- Added chronological `GET /events` history with bounded `limit` and `offset`,
+  total count, and persistent acknowledgement timestamps. Added idempotent
+  `POST /events/{id}/ack` with 404 for an unknown database event ID.
+- Added `GET /status` with the newest stored event, latest record for each
+  current event type, server receive time as `last_seen_at`, and explicit
+  `freshness_state=unknown`, `stale=null`, `offline=null`. Existing firmware
+  state-change events do not act as heartbeats, so an old event alone does not
+  mark the device stale or offline.
+- Startup now performs a transactionally protected additive migration of the
+  Milestone 1 database, adding `acknowledged_at_utc` and lookup indexes without
+  removing existing rows. The LocalAppData database was exercised with both
+  monitoring GET endpoints. Its existing event fields and receive timestamp
+  remained unchanged. The new acknowledgement column was present and null.
+- Backend suite passed **28/28** tests, including chronological pagination,
+  persistent/idempotent acknowledgement, unknown/stale state behavior,
+  existing-schema migration, and 503 responses for database failures. Python
+  compilation and `git diff --check` passed. The run still emits one upstream
+  Starlette deprecation warning for the HTTPX-backed test client.
+- Proposed future board status: send a type-7 aggregate health snapshot every
+  30 seconds, with existing local-control fault bits in `value`, plus stable
+  device and per-boot IDs for grouping and reboot-safe deduplication. The
+  backend could initially call a device stale after 90 seconds without a
+  snapshot, subject to board testing. This message and threshold are proposals
+  only; firmware and POST validation were not changed.
+- No firmware, ML code, datasets or credentials were changed. No hardware
+  flash, commit or push occurred. Backend exposure remains local-development
+  only, with no authentication and plain HTTP.
+
+### Phase 7 Milestone 2B: partial backend acknowledgement restriction
+
+- Existing event types are status records, so the acknowledgement endpoint now
+  returns 409 for those records and 404 for unknown IDs. Existing stored
+  acknowledgement timestamps and all event records remain unchanged.
+- Backend tests passed 28/28, with one upstream Starlette deprecation warning.
+- The existing native suite passed 221/221. Builds succeeded: rt_spark used
+  36,828 B RAM and 33,428 B flash; rt_spark_phase6 used 63,072 B RAM and
+  94,892 B flash. These results are for the existing firmware.
+- Telemetry storage, firmware transmission, status freshness and alert creation
+  are still outstanding. No hardware was flashed; Milestone 2B is not complete.
+
+### Phase 7 Milestone 2B: telemetry implementation (software only)
+
+- Added a bounded telemetry endpoint and additive SQLite table keyed by
+  device ID, boot ID and sequence, and freshness from server receive time.
+  The legacy event request remains unchanged. Legacy event acknowledgement
+  remains unavailable because no validated alert producer exists.
+- Added opt-in rt_spark_phase6_telemetry profile: LogTask captures sensor
+  snapshots; the existing network task sends them every 30 seconds with
+  board RNG boot identity. Sensor and audio tasks do not wait for networking.
+  Set a device ID and backend address in the ignored local config.
+- Backend tests 33/33 and native tests 222/222 passed. Builds passed: rt_spark
+  36,828 B RAM / 33,428 B flash; rt_spark_phase6 63,072 B / 94,892 B;
+  rt_spark_phase6_telemetry 64,032 B / 96,664 B. The telemetry network task
+  stack uses an additional 1,280 B of the FreeRTOS heap versus Phase 6.
+- No board was flashed or tested. Actual stack watermark, heap headroom,
+  telemetry correctness, reconnection and persistence require board testing.
+  Telemetry HTTP has no authentication or encryption. Milestone 2B is not
+  complete until the user reports hardware results.
+
+### Phase 7 Milestone 2B: manual hardware verification (user-reported)
+
+- The user reports live RT-Spark telemetry reached FastAPI and SQLite and
+  automatic periodic updates passed. Wi-Fi recovery occurred without resetting
+  the board. A board reboot produced a new boot ID while retaining the device
+  identity.
+- The user reports the fault mask changed from 16 to 0 as the fault cleared,
+  and the backend displayed online, stale and offline freshness states.
+- Saved telemetry remained available after restarting FastAPI. These results
+  are user-reported hardware observations; no raw serial log or API capture
+  was included with the report.
+- Still unverified: exact sensor values against independent instruments,
+  repeated and long-duration reconnect behavior, runtime free-heap and network
+  task stack watermark under telemetry, multi-device behavior, authentication
+  or encryption, and an alert producer/acknowledgement flow. No real alert
+  source is enabled. Android integration has not started.
+- Milestone 2B passed for the reported hardware scenarios. The listed
+  integration and endurance items remain open. No commit or push.
+
+### Phase 7 Milestone 3: Android dashboard implementation
+
+- Added a Kotlin/Jetpack Compose Android project under `mobile/`. The dashboard
+  uses a repository and ViewModel, fetches `/status` and `/events`, polls every
+  10 seconds only while visible, and provides manual refresh and editable
+  backend host, port and device ID settings. Cry detection is labelled
+  unavailable. Cleartext HTTP is enabled only in the debug source set.
+- Android unit test passed (1/1); `testDebugUnitTest` and `assembleDebug`
+  succeeded. APK: `mobile/app/build/outputs/apk/debug/app-debug.apk`. Android
+  Studio/JDK/SDK were present locally; no device was attached and no APK was
+  installed. Physical Realme 8i validation is pending.
+- App limitations: telemetry history charts and notifications are deferred.
+  Current Android tests cover backend freshness label normalization; UI and
+  live API behavior on the phone still require device testing. No CNN, firmware
+  or backend source was changed for Milestone 3. No commit or push.
+
+### Phase 7 Milestone 3: Realme 8i hardware test (user-reported)
+
+- The user reports the app displayed live readings and correctly showed ONLINE,
+  STALE and OFFLINE while connected to the backend. Backend connection errors
+  were observed when FastAPI was unavailable.
+- Follow-up review found the dashboard could retain the last ONLINE label while
+  a connection error was visible. The UI now gives backend reachability
+  precedence and labels retained sensor readings `Last known values` until a
+  successful request resumes. The Android unit tests passed 3/3 and the debug
+  APK rebuilt successfully after this correction.
+- The user-reported test covered readings, freshness and connection failure;
+  exact sensor calibration, long duration and alert workflow remain unverified.
+  No commit or push.
+- Follow-up hardware result (user-reported): after FastAPI became reachable
+  again, the Realme 8i dashboard recovered its backend communication and
+  resumed showing current status/readings. This confirms recovery in the
+  reported test session; repeated outage cycles and long-duration behavior
+  remain unverified.
+
+### Phase 7 Milestone 4: cry detection integration assessment (planning only)
+
+- The project requirement is local cry classification as part of the intended
+  educational product, but the original BCA182 assignment brief/rubric is not
+  present in the repository, so exact grading requirements remain unverified.
+- Existing host-side choices are the frozen Step 2A project CNN and the
+  separate INT8 pretrained YAMNet-derived score tool
+  (`ml/pretrained_cry_inference.py`). The latter accepts mono 16 kHz PCM16 WAV,
+  computes its fixed 96-frame by 64-band patches, and prints a cry score; it
+  does not create validated alerts or integrate with the API. The project CNN
+  has a frozen preprocessing/normalization/threshold and tested event logic,
+  but only fold-4 development evidence and no independent board-performance
+  evidence. No cry alert is enabled.
+- Smallest proposed path: use the existing RT-Spark bounded WAV capture over
+  UART, feed the saved board-microphone WAV to an existing laptop inference
+  tool, and display a score as development-only output. First select one model
+  and freeze its model hash, preprocessing, threshold and window/event rule;
+  do not combine the two models or tune decisions on the test recordings.
+  This gives an end-to-end board-audio-to-inference demonstration without
+  adding MCU inference or changing sensor/audio task timing. A later live
+  laptop bridge would need its own approved bounded serial transport and
+  latency/recovery design.
+- No implementation, inference run, model tuning, dataset download, firmware
+  change, or cry alert activation was performed for this assessment.
+
+### Phase 7 Milestone 4: bounded development cry inference prototype
+
+- Added the laptop runner `ml.run_board_cry_pipeline` around the existing
+  single-recording practice predictor. It accepts the existing exact two-second
+  mono 16 kHz PCM16 WAV, verifies the frozen Step 2A artifacts, uses the saved
+  normalization and threshold, and applies the existing adjacent-two-of-three
+  development confirmation rule. It displays each window score, the maximum
+  accepted window score, prediction and model version. It posts metadata and
+  the WAV SHA-256 only; PCM/WAV is not uploaded.
+- Added `POST /development/cry-results` and
+  `GET /development/cry-results/latest?device_id=...` with bounded strict
+  validation, idempotent result IDs, additive SQLite storage and retryable
+  database failure responses. Existing events and telemetry endpoints are
+  unchanged. Android fetches and displays the latest development score,
+  prediction, model version and receive time. The UI labels production cry
+  alerts `DISABLED`.
+- Automated results: backend **44/44 passed**; CNN software suite **86/86
+  passed**; Android unit tests **4/4 passed** and `assembleDebug` succeeded.
+  A separate end-to-end smoke run generated a synthetic WAV, ran the actual
+  frozen CNN, POSTed to a temporary local FastAPI/SQLite instance, then read
+  back the saved result. The temporary WAV and database were removed. The
+  smoke prediction is not an accuracy result. Backend tests retain one
+  upstream Starlette/httpx deprecation warning.
+- The initial software verification used synthetic audio only. A subsequent
+  user-reported hardware test is recorded below. Model performance on board
+  audio remains insufficiently established, so no production alert path is
+  enabled. No datasets were downloaded, no model was retrained, no locked
+  recordings or fold-5 audio were accessed, and no firmware was flashed. No
+  commit or push.
+
+### Phase 7 Milestone 4: manual hardware test (user-reported)
+
+- The RT-Spark captured a validated two-second WAV. The frozen laptop CNN
+  processed it and saved a development result to FastAPI; the Realme 8i
+  displayed that result.
+- The user reports the crying-baby sample was classified `NON_CRY` with score
+  **0.057491299**, below the frozen threshold **0.2567673921585083**. This is a
+  model miss for that sample, not an accuracy validation. No independent
+  accuracy test was performed.
+- The telemetry firmware was restored afterward, and the phone dashboard
+  returned to ONLINE. Production cry alerts remain disabled.
+
+### Phase 7 Milestone 4: follow-up hardware run (user-reported, 2026-12-23)
+
+- On the first board capture, every window score was below threshold and the
+  development result was `NON_CRY`.
+- On the retry capture, window 1 scored **0.999996901** and was `CRY`.
+  Windows 2 and 3 were `NON_CRY`; because the frozen adjacent-window rule did
+  not confirm a cry event, the final development result was `NON_CRY`.
+- The development result reached FastAPI and appeared in the Android app.
+  Telemetry firmware was restored afterward and the dashboard returned online.
+  Production cry alerts remain disabled.
+- These observations do not show that cry detection passed and do not
+  constitute an independent accuracy test.

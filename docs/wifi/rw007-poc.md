@@ -14,8 +14,12 @@
   The current local `rt_spark_wifi_join` build is the newer post-DISCONNECT
   observer and has not been hardware-tested. Do not treat it as the image
   currently on the board.
-- DHCP/IP configuration, TCP and TLS remain unverified. A stable firmware
-  `ASSOCIATED` state does not establish network-layer connectivity.
+- Latest user-reported Phase 5 hardware run: association and ARP TX/RX passed,
+  lwIP link UP, DHCP `BOUND` at `10.179.32.53/24` with gateway `10.179.32.89`,
+  and ICMP ping returned 4/4 replies (0% loss, 20–1163 ms). This verifies one
+  Wi-Fi/IP connectivity run; long-duration stability, renewal/reconnect,
+  TCP/TLS and application networking remain unverified. See the
+  [DHCP integration report](lwip-dhcp-scaffold.md) for runtime headroom.
 
 **Hardware-verified identification:** SPI transport, INIT, GET_SN (32-byte
 value), and GET_VSR (24-byte value) completed successfully at SPI2 /128,
@@ -30,8 +34,9 @@ authorized before the final report is reviewed.
 At the original Stage 03 checkpoint, scope was reset, SPI transport, INIT,
 serial number, firmware version and MAC queries. That image had no networking
 stack, association or scan path. Later Phase 5 sections below document the
-station scan and JOIN work. The exact version text remains excluded from logs;
-DHCP, TCP and TLS remain unverified.
+station scan and JOIN work. The exact version text remains excluded from logs.
+The later Phase 5 DHCP/ICMP result is recorded in the latest status above;
+TCP, TLS and application networking remain unverified.
 
 ## Hardware
 
@@ -565,9 +570,10 @@ does not publish fixed response lengths for scan/join callbacks. The command
 and callback evidence below establishes that the pinned host driver contains
 these paths; it does not establish support in the installed module firmware.
 At the time this roadmap audit was written, association had not been tested on
-the board. Later Phase 5 reports below record JOIN acknowledgement and a
-five-minute `ASSOCIATED` state observation; association reliability remains
-uncertain, and DHCP, TCP and TLS remain unverified. See
+the board. Later Phase 5 reports record association and one successful DHCP
+and ICMP run; repeated association, long-duration stability, DHCP renewal and
+reconnect reliability remain unverified. TCP, TLS and application networking
+are still future work. See
 the pinned [packet and command definitions](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/inc/spi_wifi_rw007.h#L135-L257),
 [mode/scan/join/disconnect calls](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L902-L956),
 [callback dispatch](https://raw.githubusercontent.com/RT-Thread-packages/rw007/94df57f856bc2e8661022a379aa1c3d6a3bc5149/src/spi_wifi_rw007.c#L606-L684),
@@ -623,8 +629,11 @@ After that milestone, continue the roadmap:
    plus capped backoff; report fault and recovery states without logging
    credentials or identifiers.
 
-Until those steps are implemented and physically tested, RW007 networking,
-DHCP, TCP, TLS and backend delivery remain unverified.
+This roadmap described the status at the time of its audit. Subsequent Phase 5
+work implemented the RW007 netif and DHCP client; the latest user report
+confirms one DHCP-bound IPv4 connection and successful ICMP replies. TCP, TLS,
+backend delivery, long-duration stability, renewal and reconnect remain
+unverified.
 The configured FreeRTOS heap is 32 KiB, so lwIP packet pools, TLS buffers,
 task stacks and queues need measured RAM budgeting before enabling backend
 traffic. The STM32F407 has 128 KiB main SRAM plus 64 KiB CCM; DMA buffers must
@@ -762,10 +771,11 @@ configuration. The exact results are recorded above. No board upload was part
 of this final documentation and build verification task. The PoC does not need
 an access point, credentials or server for these identity queries.
 
-SPI speed margin, physical bus arbitration with a real flash client, shared
-power behavior, simultaneous audio timing and module firmware compatibility
-remain unverified. AP3216C's dark-box glitch remains OPEN. ML and fold 5
-are untouched. Networking is a separate future approval.
+At this earlier identification checkpoint, SPI speed margin, physical bus
+arbitration with a real flash client, shared power behavior, simultaneous audio
+timing and module firmware compatibility remained unverified. AP3216C's
+dark-box glitch remains OPEN. ML and fold 5 are untouched. Subsequent Phase 5
+networking evidence is summarized at the top of this document.
 
 ### Parser diagnostic software verification
 
@@ -1502,7 +1512,7 @@ has not been flashed or tested on hardware.
 
 ### Session 05 hardware update: five-minute ASSOCIATED state observation
 
-The user later reported that the previously flashed JOIN diagnostic printed
+At the time of this report, the user said the previously flashed JOIN diagnostic printed
 `RW007 state=ASSOCIATED error=OK` without a state change during five minutes
 of continuous serial monitoring. The reported counters were `cb_seq=1`,
 `cb_trace=1`, `cb_overflow=0`, and `cb_log_drop=0`. JOIN acknowledgement and
@@ -1512,5 +1522,138 @@ Other hardware attempts ended in `DISCONNECTED` / `REMOTE_ERROR`; the five-
 minute observation does not establish repeatable association reliability. The
 exact binary running during the successful observation was not archived. The
 newer local post-DISCONNECT observer build is built but has not been tested on
-hardware and is not known to match the image still on the board. DHCP/IP
-configuration, TCP and TLS remain unverified.
+hardware and is not known to match the image still on the board. At that time,
+DHCP/IP configuration, TCP and TLS remained unverified; the later DHCP/ICMP
+result is recorded at the top of this document.
+
+### One-shot ARP TX/RX diagnostic (software-only)
+
+The opt-in `rt_spark_wifi_arp_diag` PlatformIO environment extends the existing
+slow JOIN diagnostic. All existing environments remain unchanged. It uses the
+existing MAC_GET response's first six bytes as the station interface MAC; the
+pinned protocol declares an eight-byte MAC value with two padding bytes. The
+MAC and packet contents are never logged.
+
+`include/rw007_arp_diag_config.example.h` is the tracked, zero-address
+template. Copy it to the ignored `include/rw007_arp_diag_config.h`, then
+privately set the configured flag, a reserved local IPv4 address for this
+board, and the actual gateway address on that test network. The code does not
+guess a gateway. With configuration disabled or invalid, no ARP frame is sent.
+
+#### RW007 flow control used
+
+At pinned commit
+[`94df57f`](https://github.com/RT-Thread-packages/rw007/tree/94df57f856bc2e8661022a379aa1c3d6a3bc5149),
+the RW007 worker services either a module interrupt or queued master data. A
+host receive buffer sets MRDY; queued data sets M2S length to the eight-byte
+envelope plus its data. After phase 1 the driver waits for the module IRQ,
+checks the phase-4 SRDY flag, clocks the larger of M2S and S2M lengths rounded
+to four bytes, and uses `slave_tx_buf` to determine whether more module data
+is queued. After a successful transfer it schedules one follow-up empty read.
+The protocol header also labels the lower nibble `slave_rx_buf` and defines
+four RX pool entries, although the pinned C transfer function does not inspect
+that field. Its exact semantics remain a hardware verification risk.
+
+The diagnostic performs a bounded receive-only preflight, drains only
+validated pending packets, and checks phase-4 sequence/magic. It does not
+require SRDY for this empty-host-payload operation. The subsequent nonempty
+ARP transfer is separately gated by SRDY from that transfer's own validated
+phase-4 response, before any host payload clocks. `slave_rx_buf` is retained
+for diagnostics, but is not a TX gate. It sends at most one station Ethernet
+frame per boot. The frame is
+an RFC 826 Ethernet/IPv4 ARP request: 42 protocol
+bytes, padded to 60 Ethernet bytes for transmit (FCS excluded). It starts the
+matching-reply window before TX so an immediate response is not missed. The
+receive loop waits on the existing task notification or validated pending
+count, services the watchdog, uses the existing bounded `Rw_Exchange`, and
+stops after two seconds or 32 total receive exchanges. No JOIN is repeated.
+
+Receive matching deliberately accepts either a 42-byte ARP frame with the
+exact 8-byte RW007 envelope, or a valid zero-padded four-byte-rounded envelope.
+It does not assume an RX frame must be 60 bytes. Invalid padding, malformed
+envelopes, invalid ARP shape and out-of-capacity lengths remain rejected. ARP
+has no checksum; the packet is validated by its Ethernet/IPv4 ARP fields,
+opcode, source MAC consistency, destination MAC and configured IPv4 tuple.
+The Ethernet/IPv4 ARP layout follows [RFC 826](https://www.rfc-editor.org/rfc/rfc826).
+
+The aggregate UART records contain only status, frame/envelope lengths,
+EtherType, counters, elapsed time, buffer count and transport errors. They do
+not include MAC addresses, IP settings, packet bytes, SSIDs or credentials. A
+matching ARP reply shows that the configured address received a Layer-2 reply
+from the configured gateway. It does not establish DHCP, routing, TCP, TLS or
+backend reachability; no reply is inconclusive if the local address, gateway,
+or module Ethernet TX/RX behavior is wrong.
+
+The new native cases cover a fixed RFC 826 request, exact-capacity and bad
+configuration behavior, a matching 42-byte reply, accepted rounded zero
+padding, malformed padding and ARP data, readiness/sequence checks, one-shot
+state, and wrap-safe timeout. The complete native suite passed **138/138**.
+All ten firmware environments built; `rt_spark_wifi_arp_diag` used 38,212 B
+RAM and 30,916 B flash. This includes the statically allocated 32 KiB
+FreeRTOS heap; runtime free heap for the new image remains unmeasured. The
+environment is software-built only and has not been flashed or verified on
+hardware.
+
+#### TX readiness gate correction
+
+The initial local gate also required `slave_rx_buf > 0`. Review against the
+pinned driver showed that this count is not used for host TX admission there;
+the driver's documented transfer sizing uses SRDY. The actual nonempty-TX
+gate keeps phase-4 magic/sequence validation and requires SRDY, but does not
+reject a ready header solely because the RX-buffer count is zero. Tests cover
+both SRDY cases and malformed-header rejection. This correction has not been
+tested on hardware.
+
+#### Receive-only preflight readiness correction
+
+The reported phase-4 header was valid (`seq=689`, expected sequence 689) but
+had SRDY clear, `slave_rx_buf=4`, and `slave_tx_buf=0`. The preflight uses
+`tx_length=0`; requiring SRDY there was redundant. The pinned driver's
+`wifi_data_transfer()` uses SRDY to decide whether to clock queued master
+payload, separately from receiving slave data. Local preflight now validates
+the phase-4 header and sequence and drains pending slave data without making a
+TX-readiness decision. For the actual ARP exchange, `Rw_Exchange()` still
+requires SRDY in that exchange's own validated phase-4 header before calling
+the payload transfer. Its existing three-attempt retry reuses the sequence
+and retries only before payload clocks, so SRDY=0 cannot send ARP bytes. Native
+regressions cover both receive-only acceptance with SRDY=0 and the actual-TX
+no-payload behavior when SRDY remains clear. Software-only; hardware behavior
+after this correction remains unverified.
+
+### Zero-sender gateway probe (software-only)
+
+The separate opt-in `rt_spark_wifi_arp_zero_probe` environment sends one
+RFC 5227-form broadcast ARP Probe after the existing association and validated
+station-MAC checks. It uses SPA `0.0.0.0`, zero THA, the privately configured
+gateway as TPA, and a 60-byte Ethernet frame; it does not need a reserved board
+IPv4 address. The original `rt_spark_wifi_arp_diag` configured-address mode is
+unchanged. For the current phone-hotspot test, set only
+`RW007_ARP_GATEWAY_IPV4` in ignored `include/rw007_arp_diag_config.h` to the
+user-confirmed gateway; the local address can remain zero and
+`RW007_ARP_DIAG_CONFIGURED` can remain 0. Do not put Wi-Fi credentials in this
+configuration.
+
+The reply matcher requires a valid station-Ethernet envelope and padding,
+Ethernet/IPv4 ARP reply fields, a unicast sender MAC consistent between the
+Ethernet and ARP headers, sender IP equal to the configured gateway, target
+hardware address equal to the station MAC, and target IP `0.0.0.0`. It accepts
+an exact 42-byte receive frame or valid zero padding to a four-byte boundary.
+It does not require or validate a board IP. The gateway MAC is not known in
+advance, so matching its IP is diagnostic evidence, not authenticated gateway
+identity.
+
+The probe is claimed once per boot and uses the existing two-second timeout,
+32-exchange ceiling, preflight, SPI transport, pending-packet drain and
+watchdog servicing. Logs report TX/RX status, frame sizes, counters and
+validation outcome only; no address, MAC, credential or payload bytes are
+printed. A matching reply would show that this probe obtained an ARP response
+through the RW007 station-Ethernet path. No reply is inconclusive because the
+hotspot may filter zero-sender probes or the RX path may not deliver the
+response. This is a diagnostic probe for the known gateway address, not board
+address assignment or normal ARP resolution. DHCP, TCP and TLS remain
+unimplemented and unverified.
+
+Native suite: **141/141 passed**. The ten existing firmware environments and
+the new probe environment built successfully; `rt_spark_wifi_arp_zero_probe`
+used 38,232 B RAM / 33,784 B flash. The probe build remains software-only and
+has not been flashed or hardware-tested.

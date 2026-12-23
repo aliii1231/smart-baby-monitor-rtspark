@@ -4,6 +4,7 @@
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "app_event_buffer.h"
+#include "telemetry_snapshot.h"
 #if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
 #include "display_status.h"
 #endif
@@ -20,6 +21,7 @@ void App_LogSetMutex(SemaphoreHandle_t mutex);
 BaseType_t App_LogMessage(const char *message);
 uint32_t App_LogDroppedMessages(void);
 void AppTasks_RecordEvent(uint8_t type, int32_t value);
+void AppTasks_GetTelemetry(TelemetrySnapshot *snapshot);
 #if defined(PHASE6_LCD_ENABLE) && PHASE6_LCD_ENABLE
 void AppTasks_UpdateDisplayWifiState(DisplayWifiState state);
 void AppTasks_UpdateDisplayNetworkState(DisplayNetworkState state,

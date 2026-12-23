@@ -5,11 +5,11 @@
 .vscode/ipch
 
 # User-captured audio clips are kept outside version control.
-data/
+/data/
 
 .vscode/
 
-data/
+/data/
 
 logs/
 

@@ -100,6 +100,9 @@ void I2C2SensorTask(void *argument)
                 record.ir_raw = light.ir_raw;
             }
             record.moved_since_record = moved_latched;
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+            record.moving = movement.moving;
+#endif
             if (xQueueSend(queue, &record, 0U) == pdPASS)
             {
                 moved_latched = 0U;

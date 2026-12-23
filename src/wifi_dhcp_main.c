@@ -623,6 +623,13 @@ static void wifi_worker(void *arg)
     status = Spi2Bus_InitAndReset(xTaskGetCurrentTaskHandle());
     if (status != RW_OK) enter_fault("reset", status);
     init_entropy();
+#if defined(PHASE6_APP_INTEGRATION) && PHASE6_APP_INTEGRATION && defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+    {
+        uint32_t boot_words[4];
+        for (unsigned i = 0; i < 4U; ++i) boot_words[i] = LwipPlatformRandom32();
+        NetworkEventDelivery_SetBootId(boot_words);
+    }
+#endif
 
     status = run_command(RW_CMD_INIT, &value_length);
     if (status != RW_OK) enter_fault("init", status);

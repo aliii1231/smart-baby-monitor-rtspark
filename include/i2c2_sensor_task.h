@@ -12,6 +12,9 @@ typedef struct
     int32_t ay_mg;
     int32_t az_mg;
     uint8_t moved_since_record;
+#if defined(NETWORK_TELEMETRY_ENABLED) && NETWORK_TELEMETRY_ENABLED
+    uint8_t moving;
+#endif
     uint32_t lux_x100;
     uint16_t proximity_raw;
     uint16_t ir_raw;

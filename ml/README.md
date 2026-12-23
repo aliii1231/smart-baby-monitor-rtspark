@@ -154,6 +154,29 @@ report. Output is marked
 
 Keep practice recordings outside `data\ml\board_eval\locked_manifest.json`.
 
+### Development result to backend (score only)
+
+To store a practice result and make it visible in the Android dashboard, run
+the backend first, then use the same saved two-second RT-Spark WAV with:
+
+```powershell
+.\.venv-cnn\Scripts\python.exe -m ml.run_board_cry_pipeline `
+  --wav data\audio\practice_cry_001_20261208_221450.wav `
+  --backend-url http://127.0.0.1:8000 `
+  --device-id rtspark-01 `
+  --artifacts data\ml\step2a
+```
+
+The runner verifies the existing frozen artifact set, applies its unchanged
+preprocessing, normalization, threshold and adjacent-two-of-three practice
+confirmation rule, then sends only the scores and metadata to
+`POST /development/cry-results`. The displayed aggregate `score` is the
+maximum probability among accepted windows. The backend stores the audio hash
+and model version but not audio. Results are marked development-only;
+production cry alerts stay disabled. The 201 response is returned only after
+the SQLite transaction commits. Missing/invalid files, frozen artifact errors,
+inference failures and backend failures exit nonzero without storing a result.
+
 ### Five-window practice experiment (exploratory only)
 
 The separate `analyze_five_window_practice.py` command reads only
