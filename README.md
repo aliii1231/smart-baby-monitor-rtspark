@@ -1,192 +1,223 @@
-﻿# smart-baby-monitor-rtspark
+# BCA182 Smart Baby Monitoring System
 
-## Current stage: Phase 3 audio, Stage B (features and opt-in WAV dump)
+An educational RT-Spark sensor-monitoring project with a local FastAPI and
+SQLite backend, an Android dashboard, and a laptop-side cry-inference
+prototype. It is not a medical device or certified safety-monitoring system.
 
-Target: RT-Spark (Spark-1), STM32F407ZGT6, built with PlatformIO and STM32Cube
-HAL. FreeRTOS Kernel V10.3.1 is vendored under `lib/FreeRTOS-Kernel/` from the
-STM32CubeF4 1.28.3 package. The GCC ARM Cortex-M4F port and `heap_4.c` are used
-directly; CMSIS-RTOS wrappers are not part of the build.
-
-Stage 1 and Stage 2 have been verified on hardware by the user. Stage A's
-software I2C probe was also verified: AHT21 address 0x38 ACK, idle PE0/PE1 high,
-5 us SCL half-period, and 126 us transaction. Stage B is implemented but not
-yet tested on the board.
-
-The I2C2 AP3216C and ICM-20608-G implementation is written and not tested on
-the board. It uses PF0/PF1 (AF4) at 100 kHz with a shared FreeRTOS mutex and
-bus recovery. The combined task samples the ICM at 100 ms and AP3216C every
-500 ms; it publishes an 8-record queue entry every 500 ms. It polls only; PG12
-and PG13 interrupts are unused. A movement flag describes movement of the
-board only. AP3216C proximity is a local obstruction/placement indication and
-does not indicate infant presence. Missing devices, bus errors, invalid sensor
-data, and AP3216C IR overflow are reported as faults; invalid ALS/proximity
-values are not presented as normal readings.
-
-Phase 3 Stage A was verified by the user on the board: ES8388 READY, 50 half
-and 50 full DMA callbacks/s, no overruns and Fs=16000.600 Hz. The quiet floor
-was about +/-100 counts, claps reached +/-6000 and R was an inverted copy of L.
-The PLLI2S calculated rate is 16000.601 Hz (+37.6 ppm before HSE tolerance).
-
-Stage B is written, not tested on board. It computes once-per-second left
-channel DC mean, peak and RMS after DC removal, and clip count incrementally
-from the 10 ms DMA halves. Both channel min/max remain in the log. In the
-separate `rt_spark_audio_wav` image only, a debounced active-low RIGHT button
-(PC4) starts exactly one second of left-channel PCM16 capture. The fixed
-32,000-byte buffer is static normal SRAM. USART1 pauses ordinary output for
-`WAVBEGIN 32000`, the raw bytes, then `WAVEND`; the PC tool writes a WAV file.
-The WAV feature is opt-in at build time, manual, limited to one second per
-press, and never continuously records. Captured clips stay on the user's PC;
-the repository's `data/` directory is git-ignored.
-
-## Firmware structure
-
-- `src/main.c`: clock and GPIO setup, decoded reset-cause logging, then starts
-  the FreeRTOS application. Reset flags are cleared after they are captured.
-- `src/app_tasks.c`: priority-2 LED task and priority-1 log task. The LED uses
-  `vTaskDelayUntil`; the log task drains a message queue and reports uptime,
-  current/minimum free heap, and each task's stack high-water mark once a second.
-- `src/usart1_log.c`: USART1 output serialized by a FreeRTOS mutex after the
-  scheduler starts. Application tasks submit messages through `App_LogMessage`.
-- `src/stm32f4xx_it.c`: TIM6 remains the HAL tick at NVIC priority 6. With
-  priority grouping 4, this is below the FreeRTOS syscall ceiling at priority 5;
-  TIM6 only updates HAL time and does not call FreeRTOS APIs. SysTick is the
-  FreeRTOS tick and does not call `HAL_IncTick()`.
-- `include/FreeRTOSConfig.h`: preemptive 1 kHz scheduler, Cortex-M interrupt
-  priorities, overflow/malloc hooks, mutexes, notifications and timers. The
-  16 KiB `heap_4` heap covers the two task stacks, kernel objects, timer service
-  task and queue while reserving most SRAM for application buffers.
-- `lib/FreeRTOS-Kernel/`: kernel sources, headers, ARM_CM4F port, heap_4 and
-  license/readme; library metadata selects only those sources for the build.
-- `src/swi2c.c`: open-drain PE0/PE1 software I2C, DWT timing and bounded stretch
-  timeout. Each transaction suspends/resumes FreeRTOS task scheduling.
-- `src/aht21.c` and `src/aht21_frame.c`: AHT21 transactions, integer frame
-  parsing, CRC-8 and signed temperature formatting.
-- `src/sensor_task.c`: 2 s sensor task, 3 attempts per cycle, 10 s fault
-  recovery, and an 8-record queue consumed by the log task.
-- `src/i2c2_bus.c`: HAL I2C2 at 100 kHz on schematic-confirmed PF0/PF1 AF4,
-  50 ms mutex acquisition, bounded HAL transfers, and SDA recovery (up to nine
-  SCL pulses, STOP, peripheral reset, and HAL re-init).
-- `src/i2c2_sensors.c`: AP3216C reset/configuration, ALS range readback,
-  burst ALS/proximity/IR sample with IR-overflow validity handling, and
-  ICM-20608 WHO_AM_I/configuration/14-byte burst sample.
-- `src/sensor_math.c`: HAL-free AP3216C register decoding, integer tilt,
-  range-1 lux conversion, and board-motion hysteresis; covered by
-  `test/test_sensor_math`.
-- `src/i2c2_sensor_task.c`: 100 ms ICM polling, AP3216C read every fifth
-  cycle, 500 ms timestamped records, latched board motion, and drop counting.
-- `src/audio_capture.c`: I2S3 master TX clock generation, I2S3ext RX on
-  circular DMA, AF6/AF7 pin setup, and half/full callback notifications.
-  The TX DMA ring is silent data used only to clock the codec; received audio
-  stays in normal SRAM in two 160-frame stereo halves (1280 B total RX).
-- `src/es8388.c`: ADC-only ES8388 setup over the shared I2C2 mutex, with
-  readback verification for every register write. No MICBIAS is enabled; the
-  board schematic supplies microphone bias externally.
-- `src/audio_task.c`: priority-3 DMA consumer, first-500-ms settling discard,
-  once-per-second callback/overrun/sample-rate/channel-extrema/heap/stack
-  records sent to the log task. It never writes to USART1 directly.
-- `src/audio_features.c`: HAL-free integer peak, RMS, DC mean and clipping
-  analysis plus an incremental accumulator used by the audio task. Covered by
-  `test/test_audio_features`.
-- `src/wav_header.c`: HAL-free 44-byte mono PCM16/16 kHz WAV header builder,
-  checked against Python's `wave` module in `test/test_wav_header`.
-- `src/audio_wav.c`: compiled only with `AUDIO_WAV_DUMP` in
-  `rt_spark_audio_wav`; debounces PC4, captures exactly 16,000 left samples in
-  a static buffer, and queues the finished clip for the log task.
-- `tools/capture_wav.py`: receives the framed PCM over USART1 and writes
-  `data/audio/<label>_<timestamp>.wav` on the PC.
-
-PlatformIO packages are pinned in `platformio.ini`:
-
-- PlatformIO Core: 6.2.0
-- `ststm32`: 20.0.0
-- STM32CubeF4 framework: 1.28.3
-- GNU Arm toolchain package: 1.70201.0 (GNU Arm Embedded 7.2.1)
-- OpenOCD package: 3.1200.7
-
-## Build and serial log
-
-From the project root, build with:
+## System overview
 
 ```text
-pio run -e rt_spark
+RT-Spark sensors and microphone
+       | periodic telemetry and event messages over trusted Wi-Fi
+       v
+FastAPI on the laptop <------ Android dashboard (Realme 8i)
+       ^                         status, history, development score
+       |
+Laptop CNN runner <--- bounded WAV capture over USB serial
 ```
 
-Open the USART1 log at 115200 baud with:
+- **RT-Spark/Spark-1:** STM32F407ZGT6, STM32Cube HAL and FreeRTOS. The board
+  reads AHT21 temperature/humidity, AP3216C light/proximity, ICM-20608 board
+  tilt/movement, ES8388 microphone audio and RW007 Wi-Fi. Telemetry snapshots
+  are sent by the network task every 30 seconds. The existing four-field
+  `POST /events` format remains supported.
+- **FastAPI backend:** accepts events and sensor telemetry, stores records in
+  SQLite, and provides `/status` and paginated `/events` APIs. A separate
+  development-only API stores laptop cry scores and model metadata; it does
+  not create production alerts.
+- **Android app:** Kotlin and Jetpack Compose dashboard. It polls the backend
+  every 10 seconds while visible and shows device readings/freshness, recent
+  events, connection errors and the latest development cry result.
+- **Laptop inference:** the frozen Step 2A CNN processes a validated two-second
+  mono 16 kHz PCM16 WAV captured from the board. The runner sends scores and a
+  WAV hash to FastAPI; it does not upload audio.
 
-```text
-pio device monitor -e rt_spark
+## Prerequisites
+
+- Windows PowerShell, Python 3.14, PlatformIO Core, and the PlatformIO STM32
+  packages listed in `platformio.ini`.
+- Android Studio with the project JDK and Android SDK configured. A Realme 8i
+  or another Android device is needed for physical installation.
+- The RT-Spark and laptop on the same trusted private Wi-Fi network for live
+  telemetry. The phone must be on that network too.
+- Cry inference additionally requires the frozen project artifacts in the
+  ignored local `data/ml/step2a/` directory. Model artifacts are not included
+  in this repository and must be provided through an approved project source.
+  Do not generate or tune replacements for this prototype.
+
+## Start the backend
+
+From the repository root, create the backend environment, install dependencies,
+and start the service:
+
+```powershell
+py -3.14 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+$env:BACKEND_DATABASE_PATH = Join-Path $env:LOCALAPPDATA 'RTSparkBabyMonitor\events.sqlite3'
+backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run the hardware-independent AHT21, sensor-math and audio-feature tests on the
-host with:
+The database is created under the current Windows user's LocalAppData and is
+kept outside Git. The service accepts:
 
-```text
+- `POST /events` for the existing STM32 event contract.
+- `POST /telemetry` for bounded periodic device snapshots.
+- `GET /status` and `GET /events` for the dashboard.
+- `POST /development/cry-results` and
+  `GET /development/cry-results/latest?device_id=...` for development-only
+  model output.
+
+## Network setup for the board and phone
+
+For laptop-only backend testing, the `127.0.0.1` bind above is sufficient. For
+the RT-Spark or phone to connect, bind to the laptop's private-network
+interface and restrict Windows Firewall port 8000 to the **Private** profile.
+Stop the loopback-only server first, then restart it with:
+
+```powershell
+backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```
+
+Use the laptop's private IPv4 address in Android Settings and in the board's
+local network configuration. Keep port 8000. The current backend and firmware
+transport use unauthenticated plain HTTP; do not expose this service to public
+networks.
+
+For a clean firmware checkout, create local ignored configuration files only
+when they do not already exist:
+
+```powershell
+if (-not (Test-Path include\wifi_credentials.h)) {
+  Copy-Item include\wifi_credentials.example.h include\wifi_credentials.h
+}
+if (-not (Test-Path include\network_event_config.h)) {
+  Copy-Item include\network_event_config.example.h include\network_event_config.h
+}
+```
+
+Enter the 2.4 GHz Wi-Fi credentials locally and change
+`RW007_JOIN_ENABLE` to `1` in `include/wifi_credentials.h`. In
+`include/network_event_config.h`, set `NETWORK_EVENT_ENABLED` to `1`, the
+laptop's private address as `NETWORK_EVENT_BACKEND_IPV4`, port `8000`, and a
+stable `NETWORK_TELEMETRY_DEVICE_ID` such as `rtspark-01`. These files are
+ignored by Git; never commit them. Build the opt-in telemetry profile with:
+
+```powershell
+pio run -e rt_spark_phase6_telemetry
+```
+
+This builds the image only. Flashing is a separate manual hardware action.
+Telemetry is sent every 30 seconds. Board boot identity changes on restart.
+
+For bounded audio capture, create the local CNN environment and install its
+pinned Python dependencies:
+
+```powershell
+py -3.14 -m venv .venv-cnn
+.\.venv-cnn\Scripts\python.exe -m pip install -r ml\requirements-cnn.txt
+```
+
+Build `rt_spark_phase6_wav_diag` and flash it manually when approved. Close
+PlatformIO Monitor, start the receiver, then use the existing PC4 hold-to-capture
+workflow:
+
+```powershell
+.\.venv-cnn\Scripts\python.exe tools\capture_wav.py --port COM5 --baud 921600 --label practice
+```
+
+The receiver prints the saved WAV path; use that path with the inference
+command below. Change `COM5` if Windows assigned another serial port. After
+capture, manually restore the telemetry-enabled firmware to resume periodic
+dashboard updates.
+
+## Build and install the Android debug app
+
+Open the `mobile/` directory in Android Studio, allow Gradle sync, select the
+`app` debug configuration, and run it on the connected phone. Or build from the
+repository root:
+
+```powershell
+.\mobile\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+With Android SDK Platform Tools available, install the debug APK over USB:
+
+```powershell
+adb install -r mobile\app\build\outputs\apk\debug\app-debug.apk
+```
+
+In the app's Settings, enter the laptop's private IPv4 address, port `8000`,
+and the same configured device ID. Debug builds permit local HTTP; release
+builds deny cleartext HTTP. Do not use the unauthenticated service outside a
+trusted private LAN.
+
+## Development cry-inference prototype
+
+The RT-Spark audio capture workflow saves a bounded WAV to the laptop. With the
+backend running and approved frozen artifacts present, run:
+
+```powershell
+$wav = Read-Host 'Paste the validated capture path printed by the receiver'
+.\.venv-cnn\Scripts\python.exe -m ml.run_board_cry_pipeline `
+  --wav $wav `
+  --backend-url http://127.0.0.1:8000 `
+  --device-id rtspark-01 `
+  --artifacts data\ml\step2a
+```
+
+The two-second WAV must be mono, 16 kHz and PCM16. The frozen model, saved
+normalization, threshold, and adjacent-two-of-three confirmation rule are
+unchanged. Only scores, prediction, model version, and the WAV hash are stored
+in the backend; audio remains local. The UI and API label this result as
+development-only.
+
+Cry performance on board audio is not validated. In user-reported tests, one
+crying-baby sample scored `0.057491299` and was classified `NON_CRY`. On a retry,
+one window scored `0.999996901` (`CRY`), but the other two were `NON_CRY`, so the
+confirmation rule's final result was also `NON_CRY`. These are observations,
+not an independent accuracy evaluation. **Production cry alerts remain
+disabled.**
+
+## Tests and recorded build results
+
+Run backend and CNN tests from the repository root:
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend\tests -q
+.\.venv-cnn\Scripts\python.exe -m unittest discover -s ml\tests_cnn -v
+```
+
+Run Android tests and build the debug APK from the root:
+
+```powershell
+.\mobile\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+Native firmware tests and the four firmware builds:
+
+```powershell
 pio test -e native
+pio run -e rt_spark
+pio run -e rt_spark_phase6
+pio run -e rt_spark_phase6_wav_diag
+pio run -e rt_spark_phase6_telemetry
 ```
 
-AP3216C diagnostics are disabled in `rt_spark` by default. Build the diagnostic
-image (raw registers plus repeated-burst and STOP-separated byte comparisons)
-with:
+Most recently recorded software results: backend **44/44**, CNN **86/86**,
+Android **4/4**. The native suite previously passed **222/222**; its latest
+rerun in this workspace was blocked by local PlatformIO permissions before
+tests executed. All four firmware builds passed:
 
-```text
-pio run -e rt_spark_ap3216c_debug
-```
+| Environment | RAM | Flash |
+|---|---:|---:|
+| `rt_spark` | 36,828 B | 33,424 B |
+| `rt_spark_phase6` | 63,072 B | 94,892 B |
+| `rt_spark_phase6_wav_diag` | 64,736 B | 97,904 B |
+| `rt_spark_phase6_telemetry` | 64,032 B | 96,676 B |
 
-The image is `.pio/build/rt_spark_ap3216c_debug/firmware.bin`. It is built only;
-upload it manually when ready to collect the USART1 log.
-
-No upload is performed as part of this implementation. The AHT21 Stage B and
-I2C2 sensor drivers/tasks remain unverified on hardware until the user flashes
-and checks the board.
-To build the separate audio diagnostic image, which continues capture after
-ES8388 register readback mismatches and reports a warning, use:
-
-```text
-pio run -e rt_spark_audio_debug
-```
-
-Build the WAV-enabled image with `pio run -e rt_spark_audio_wav`. It requests
-921600 baud using the `USART1_BAUD_RATE` build flag. With the 84 MHz USART1
-clock, HAL programs BRR=91, yielding about 923076.9 baud (+0.1603% error).
-The 115200 baud release fallback yields about 115226.3 baud (+0.0229%).
-
-Install the PC receiver dependency with `pip install pyserial`. Close the
-PlatformIO serial monitor, then start the receiver before pressing RIGHT:
-
-```text
-python tools/capture_wav.py --port COM5 --baud 921600 --label clap
-```
-
-The capture is manual, opt-in at build time, and bounded to one second. Raw
-clips are transferred only to the user's PC and are not retained in the repo.
-
-No upload is performed as part of this implementation. Stage B features and
-WAV capture are not yet tested on hardware. The AHT21 Stage B and I2C2 sensor
-drivers/tasks also remain unverified on hardware.
-
-## RW007 one-shot JOIN diagnostic
-
-RW007 identification and read-only scanning are hardware-verified. JOIN
-acknowledgment was observed on hardware, and a user reported
-`RW007 state=ASSOCIATED error=OK` unchanged during five minutes of serial
-monitoring. Other hardware attempts ended in `DISCONNECTED` / `REMOTE_ERROR`,
-so association reliability is not yet established. The exact binary from the
-five-minute observation is not archived. The current local build is the newer
-post-DISCONNECT observer, which has not been tested on hardware. DHCP, TCP and
-TLS remain unverified.
-
-To configure the dedicated image, copy
-`include/wifi_credentials.example.h` to the ignored
-`include/wifi_credentials.h`, set the local SSID and password, and change
-`RW007_JOIN_ENABLE` to `1`. The supported test network is 2.4 GHz WPA2-PSK;
-passwords must be 8–31 printable ASCII bytes. The credentials file is ignored
-by Git, but the firmware binary contains the password, so use suitable test
-credentials and keep the generated image private.
-
-Build with `pio run -e rt_spark_wifi_join` and monitor USART1 with
-`pio device monitor -e rt_spark_wifi_join`. This image scans, sends at most one
-JOIN per boot, then waits up to 15 seconds for a validated CONNECT callback.
-A JOIN command acknowledgement alone means `ASSOCIATING`, not association.
-The five-minute report above came from an older flashed diagnostic image; it
-does not test the newer observer build or establish IP/network connectivity.
-Do not commit the local credentials file.
+The user has reported successful telemetry, Wi-Fi recovery, reboot/boot-ID
+tracking, backend persistence, and Realme 8i dashboard states. Cry-result
+display and model misses were also reported; no independent cry-accuracy test
+has been performed. See [docs/PROGRESS.md](docs/PROGRESS.md) for evidence and
+remaining checks, and [docs/hardware-facts.md](docs/hardware-facts.md) for the
+schematic-grounded board details.
