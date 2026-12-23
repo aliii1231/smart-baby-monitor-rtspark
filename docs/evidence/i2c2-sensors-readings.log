@@ -1,0 +1,400 @@
+LED task started
+
+I2C2 t=411 ms tilt=1.32 deg a=-21/13/1025 mg moved_board=0 lux/prox=-- ir=-- ICM=OK AP=INVALID dropped=0
+
+I2C2 t=902 ms tilt=1.82 deg a=-28/18/1028 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=1021 ticks (1 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.89 C RH=82.06 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=1402 ms tilt=1.44 deg a=-23/14/1021 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+I2C2 t=1902 ms tilt=1.60 deg a=-27/12/1023 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=2026 ticks (2 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=2402 ms tilt=1.36 deg a=-22/13/1030 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=2902 ms tilt=1.52 deg a=-22/18/1027 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=3020 ticks (3 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.90 C RH=82.02 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=3402 ms tilt=1.52 deg a=-23/17/1029 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=3902 ms tilt=1.32 deg a=-22/11/1020 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=4026 ticks (4 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=4402 ms tilt=1.42 deg a=-22/15/1028 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=4902 ms tilt=1.54 deg a=-23/17/1024 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+uptime=5020 ticks (5 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.88 C RH=82.00 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=5402 ms tilt=1.60 deg a=-28/9/1021 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=5902 ms tilt=1.50 deg a=-23/15/1025 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=6026 ticks (6 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=6402 ms tilt=1.60 deg a=-27/12/1025 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=6902 ms tilt=1.64 deg a=-26/15/1028 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=7020 ticks (7 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.89 C RH=82.04 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=7402 ms tilt=1.64 deg a=-26/15/1030 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=7902 ms tilt=1.50 deg a=-24/13/1026 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=8026 ticks (8 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=8402 ms tilt=1.50 deg a=-24/14/1023 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=8902 ms tilt=1.50 deg a=-21/18/1022 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=9020 ticks (9 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.89 C RH=82.06 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=9402 ms tilt=1.52 deg a=-26/11/1034 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=9902 ms tilt=1.58 deg a=-27/13/1027 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=10026 ticks (10 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=10402 ms tilt=1.66 deg a=-26/15/1026 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=10902 ms tilt=1.48 deg a=-23/15/1029 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=11020 ticks (11 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.90 C RH=82.09 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=11402 ms tilt=1.60 deg a=-25/16/1023 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+I2C2 t=11902 ms tilt=1.66 deg a=-26/15/1021 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=12026 ticks (12 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=12402 ms tilt=1.48 deg a=-24/14/1029 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=12902 ms tilt=1.38 deg a=-23/12/1026 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=13020 ticks (13 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.89 C RH=82.09 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=13402 ms tilt=1.66 deg a=-26/15/1024 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=13902 ms tilt=1.60 deg a=-27/12/1026 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=14026 ticks (14 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=14402 ms tilt=1.48 deg a=-24/13/1030 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=14902 ms tilt=1.60 deg a=-28/10/1023 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=15020 ticks (15 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.89 C RH=82.08 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=15402 ms tilt=1.64 deg a=-26/15/1027 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=15902 ms tilt=1.54 deg a=-23/17/1021 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=16026 ticks (16 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=16402 ms tilt=1.54 deg a=-25/13/1022 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=16902 ms tilt=1.58 deg a=-26/13/1027 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=17020 ticks (17 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.92 C RH=82.08 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=17402 ms tilt=1.70 deg a=-26/17/1028 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=17902 ms tilt=1.70 deg a=-27/16/1028 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=18026 ticks (18 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=18402 ms tilt=6.82 deg a=-65/108/1052 mg moved_board=1 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=18902 ms tilt=16.26 deg a=164/288/1134 mg moved_board=1 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=19021 ticks (19 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+AHT21 T=29.92 C RH=82.06 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=19402 ms tilt=1.82 deg a=-28/18/1032 mg moved_board=1 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=19902 ms tilt=1.70 deg a=-21/24/1026 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=20026 ticks (20 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+I2C2 t=20402 ms tilt=170.22 deg a=-7/19/-116 mg moved_board=1 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=20902 ms tilt=1.38 deg a=-23/11/1017 mg moved_board=1 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=21020 ticks (21 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN, SFT
+
+RT-Spark Stage 2 boot | SYSCLK=168000000 Hz | HAL=0x01080500
+
+Reset cause flags: PIN
+
+LED task started
+
+I2C2 t=411 ms tilt=1.54 deg a=-26/11/1026 mg moved_board=0 lux/prox=-- ir=-- ICM=OK AP=INVALID dropped=0
+
+I2C2 t=902 ms tilt=1.48 deg a=-21/18/1031 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=1021 ticks (1 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.96 C RH=82.38 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=1402 ms tilt=1.36 deg a=-23/12/1027 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=1902 ms tilt=1.36 deg a=-22/13/1027 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+uptime=2026 ticks (2 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=2402 ms tilt=1.44 deg a=-22/15/1026 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=2902 ms tilt=1.22 deg a=-20/11/1022 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=3020 ticks (3 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.95 C RH=82.34 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=3402 ms tilt=1.30 deg a=-21/13/1027 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=3902 ms tilt=1.66 deg a=-26/16/1023 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=4026 ticks (4 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=4402 ms tilt=1.38 deg a=-21/15/1021 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=4902 ms tilt=1.50 deg a=-24/13/1025 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+
+uptime=5020 ticks (5 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.96 C RH=82.26 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=5402 ms tilt=1.20 deg a=-18/14/1029 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=5902 ms tilt=1.50 deg a=-22/16/1026 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+uptime=6026 ticks (6 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=6402 ms tilt=1.44 deg a=-23/14/1022 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=6902 ms tilt=1.54 deg a=-23/17/1025 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=7020 ticks (7 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.97 C RH=82.18 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=7402 ms tilt=1.36 deg a=-22/12/1028 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=7902 ms tilt=1.58 deg a=-24/17/1027 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=8026 ticks (8 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=8402 ms tilt=1.44 deg a=-22/14/1022 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+I2C2 t=8902 ms tilt=1.30 deg a=-22/10/1029 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=9020 ticks (9 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.96 C RH=82.11 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=9402 ms tilt=1.50 deg a=-24/13/1024 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=9902 ms tilt=1.58 deg a=-24/17/1028 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=10026 ticks (10 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=10402 ms tilt=1.36 deg a=-21/14/1031 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=10902 ms tilt=1.50 deg a=-22/16/1019 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=11020 ticks (11 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.96 C RH=82.02 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=11402 ms tilt=1.48 deg a=-21/18/1027 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=11902 ms tilt=1.30 deg a=-21/13/1027 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=12026 ticks (12 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=12402 ms tilt=1.50 deg a=-22/16/1021 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=12902 ms tilt=1.38 deg a=-21/14/1026 mg moved_board=0 lux=0.36 prox=1 ir=1 ICM=OK AP=OK dropped=0
+
+uptime=13020 ticks (13 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.97 C RH=81.94 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=13402 ms tilt=1.38 deg a=-20/16/1026 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=13902 ms tilt=1.38 deg a=-23/12/1023 mg moved_board=1 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=14026 ticks (14 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=14402 ms tilt=1.52 deg a=-24/15/1030 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=14902 ms tilt=1.50 deg a=-24/14/1024 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=15020 ticks (15 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.99 C RH=81.88 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=15402 ms tilt=1.28 deg a=-20/13/1025 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=15902 ms tilt=1.60 deg a=-25/16/1025 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=16026 ticks (16 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=16402 ms tilt=1.44 deg a=-23/14/1026 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=16902 ms tilt=1.52 deg a=-23/16/1031 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=17020 ticks (17 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.98 C RH=81.85 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=17402 ms tilt=1.26 deg a=-20/12/1029 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=17902 ms tilt=1.42 deg a=-22/14/1029 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=18026 ticks (18 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=18402 ms tilt=1.42 deg a=-22/15/1029 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=18902 ms tilt=1.60 deg a=-24/17/1025 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+uptime=19020 ticks (19 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.98 C RH=81.83 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=19402 ms tilt=1.42 deg a=-22/15/1032 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=19902 ms tilt=1.58 deg a=-25/15/1027 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=20026 ticks (20 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=20402 ms tilt=1.30 deg a=-18/16/1043 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=20902 ms tilt=1.44 deg a=-23/13/1025 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=21020 ticks (21 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=29.98 C RH=81.79 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=21402 ms tilt=1.42 deg a=-21/16/1028 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=21902 ms tilt=1.44 deg a=-22/14/1023 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+uptime=22026 ticks (22 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=22402 ms tilt=1.66 deg a=-26/16/1020 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+I2C2 t=22902 ms tilt=1.44 deg a=-23/14/1026 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+
+uptime=23020 ticks (23 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.00 C RH=81.81 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=23402 ms tilt=1.44 deg a=-23/13/1020 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=23902 ms tilt=1.42 deg a=-23/14/1027 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=24026 ticks (24 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=24402 ms tilt=1.30 deg a=-22/10/1027 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=24902 ms tilt=1.22 deg a=-19/12/1021 mg moved_board=0 lux=277.20 prox=770 ir=770 ICM=OK AP=OK dropped=0
+
+uptime=25020 ticks (25 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.01 C RH=81.80 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=25402 ms tilt=1.52 deg a=-24/15/1028 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=25902 ms tilt=1.42 deg a=-23/13/1027 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=26026 ticks (26 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=26402 ms tilt=1.42 deg a=-20/17/1031 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+I2C2 t=26902 ms tilt=1.52 deg a=-23/17/1030 mg moved_board=0 lux=1.08 prox=3 ir=3 ICM=OK AP=OK dropped=0
+
+uptime=27020 ticks (27 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.01 C RH=81.72 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=27402 ms tilt=1.30 deg a=-19/15/1031 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=27902 ms tilt=1.48 deg a=-23/15/1029 mg moved_board=0 lux=277.20 prox=770 ir=770 ICM=OK AP=OK dropped=0
+
+uptime=28026 ticks (28 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=28402 ms tilt=1.50 deg a=-22/17/1022 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=28902 ms tilt=1.54 deg a=-23/16/1023 mg moved_board=0 lux=185.04 prox=514 ir=514 ICM=OK AP=OK dropped=0
+
+uptime=29020 ticks (29 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.01 C RH=81.66 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=29402 ms tilt=1.54 deg a=-24/16/1018 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=29902 ms tilt=1.32 deg a=-21/13/1025 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=30026 ticks (30 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=30402 ms tilt=1.48 deg a=-23/15/1030 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=30902 ms tilt=1.44 deg a=-22/15/1024 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=31020 ticks (31 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.02 C RH=81.61 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=31402 ms tilt=1.38 deg a=-21/15/1024 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+I2C2 t=31902 ms tilt=1.32 deg a=-23/8/1026 mg moved_board=0 lux=92.16 prox=256 ir=256 ICM=OK AP=OK dropped=0
+
+uptime=32026 ticks (32 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+I2C2 t=32402 ms tilt=1.36 deg a=-20/15/1027 mg moved_board=0 lux=92.52 prox=257 ir=257 ICM=OK AP=OK dropped=0
+
+I2C2 t=32902 ms tilt=1.60 deg a=-25/16/1020 mg moved_board=0 lux=184.32 prox=257 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=33020 ticks (33 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=234 words | reset=PIN
+
+AHT21 T=30.05 C RH=81.54 % status=OK age=0 ms fails=0 dropped=0
+
+I2C2 t=33402 ms tilt=1.38 deg a=-22/13/1023 mg moved_board=0 lux=93.24 prox=259 ir=259 ICM=OK AP=OK dropped=0
+
+I2C2 t=33902 ms tilt=1.60 deg a=-23/18/1021 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=34026 ticks (34 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=228 words | reset=PIN
+
+I2C2 t=34402 ms tilt=1.32 deg a=-19/15/1018 mg moved_board=0 lux=185.40 prox=515 ir=515 ICM=OK AP=OK dropped=0
+
+I2C2 t=34902 ms tilt=1.30 deg a=-21/12/1028 mg moved_board=0 lux=184.32 prox=512 ir=512 ICM=OK AP=OK dropped=0
+
+uptime=35020 ticks (35 s) | heap free=7072 B | heap min=7072 B | stack HWM LED=196 words log=228 words | reset=PIN
+
+AHT21 T=30.06 C RH=81.54 % status=OK age=0 ms fails=0 dropped=0
+

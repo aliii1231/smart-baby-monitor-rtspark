@@ -1,0 +1,109 @@
+{
+  "cross_split_pcm_duplicates": [],
+  "duplicate_audio_groups": {
+    "pcm_sha256": [],
+    "wav_sha256": []
+  },
+  "effective_source_overlap": {
+    "train/held_out": [],
+    "train/validation": [],
+    "validation/held_out": []
+  },
+  "excluded_validation_clips": [
+    "4-209698-A-37.wav",
+    "4-234879-A-6.wav"
+  ],
+  "fold_counts": {
+    "1": {
+      "candidate": 3600,
+      "clips": 400,
+      "cry_clips": 8,
+      "cry_kept": 72,
+      "effective_clips": 400,
+      "effective_kept": 3283,
+      "kept": 3283,
+      "noncry_clips": 392,
+      "noncry_kept": 3211,
+      "silent": 317
+    },
+    "2": {
+      "candidate": 3600,
+      "clips": 400,
+      "cry_clips": 8,
+      "cry_kept": 70,
+      "effective_clips": 400,
+      "effective_kept": 3313,
+      "kept": 3313,
+      "noncry_clips": 392,
+      "noncry_kept": 3243,
+      "silent": 287
+    },
+    "3": {
+      "candidate": 3600,
+      "clips": 400,
+      "cry_clips": 8,
+      "cry_kept": 72,
+      "effective_clips": 400,
+      "effective_kept": 3254,
+      "kept": 3254,
+      "noncry_clips": 392,
+      "noncry_kept": 3182,
+      "silent": 346
+    },
+    "4": {
+      "candidate": 3600,
+      "clips": 400,
+      "cry_clips": 8,
+      "cry_kept": 68,
+      "effective_clips": 398,
+      "effective_kept": 3336,
+      "excluded_clips": 2,
+      "excluded_kept": 13,
+      "kept": 3349,
+      "noncry_clips": 392,
+      "noncry_kept": 3281,
+      "silent": 251
+    },
+    "5": {
+      "candidate": 3600,
+      "clips": 400,
+      "cry_clips": 8,
+      "cry_kept": 72,
+      "effective_clips": 400,
+      "effective_kept": 3320,
+      "kept": 3320,
+      "noncry_clips": 392,
+      "noncry_kept": 3248,
+      "silent": 280
+    }
+  },
+  "held_out_predictions_computed": false,
+  "metadata_sha256": "ca660da60191a97de289983a05821c9382d852a38a2ba8428980816b68cf6246",
+  "preprocessing": {
+    "center": false,
+    "fmax": 7600,
+    "fmin": 80,
+    "hann": "periodic",
+    "log_power_floor": 1e-10,
+    "mel_norm": "none",
+    "mel_scale": "HTK",
+    "n_fft": 512,
+    "n_mels": 40,
+    "n_mfcc": 20,
+    "sample_rate": 16000,
+    "silence_rms": 0.0001,
+    "stft_hop": 160,
+    "win_length": 400,
+    "window_hop": 8000,
+    "window_samples": 16000
+  },
+  "python": "3.14.0",
+  "source_overlap": {
+    "train/held_out": [],
+    "train/validation": [],
+    "validation/held_out": [
+      "209698",
+      "234879"
+    ]
+  }
+}

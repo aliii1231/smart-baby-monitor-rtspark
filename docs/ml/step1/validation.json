@@ -1,0 +1,27 @@
+{
+  "confusion_matrix": [
+    [
+      3231,
+      37
+    ],
+    [
+      34,
+      34
+    ]
+  ],
+  "evaluation_fold": 4,
+  "f1": 0.4892086330935252,
+  "false_positive_rate": 0.011321909424724603,
+  "held_out_evaluated": false,
+  "iterations": 22,
+  "matrix_labels": [
+    "noncry",
+    "cry"
+  ],
+  "precision": 0.4788732394366197,
+  "recall": 0.5,
+  "retained_windows": 3336,
+  "seed": 42,
+  "threshold": 0.989038348197937,
+  "threshold_rule": "max validation F1; ties higher threshold"
+}

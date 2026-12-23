@@ -1,0 +1,13 @@
+{
+  "name": "lwIP-FreeRTOS-sys_arch",
+  "version": "1.0.0",
+  "description": "Bounded FreeRTOS sys_arch port based on upstream lwIP",
+  "build": {
+    "srcDir": ".",
+    "includeDir": "include",
+    "srcFilter": [
+      "-<*>",
+      "+<sys_arch.c>"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "FreeRTOS-Kernel",
+  "version": "10.3.1",
+  "description": "FreeRTOS Kernel for the STM32F407ZGT6 project",
+  "build": {
+    "srcDir": ".",
+    "includeDir": "include",
+    "srcFilter": [
+      "+<*.c>",
+      "+<portable/GCC/ARM_CM4F/port.c>",
+      "+<portable/MemMang/heap_4.c>"
+    ],
+    "flags": [
+      "-I $PROJECT_DIR/include",
+      "-I $PROJECT_DIR/lib/FreeRTOS-Kernel/portable/GCC/ARM_CM4F"
+    ]
+  }
+}
